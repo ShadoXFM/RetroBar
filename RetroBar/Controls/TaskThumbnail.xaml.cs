@@ -1,8 +1,10 @@
 ﻿using System;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ManagedShell.Interop;
 
@@ -104,6 +106,8 @@ namespace RetroBar.Controls
         }
 
         private IntPtr _thumbHandle;
+        private bool _clientAreaOnlySet;
+        private (int, int, int, int, byte)? _lastShown;
 
         public static DependencyProperty SourceWindowHandleProperty = DependencyProperty.Register(nameof(SourceWindowHandle), typeof(IntPtr), typeof(TaskThumbnail), new PropertyMetadata(new IntPtr()));
 
@@ -177,11 +181,18 @@ namespace RetroBar.Controls
         private byte GetPopupOpacity()
         {
             DependencyObject current = this;
+            // (The opacity of the block it is in too: a block that fades in or away takes its picture with it, which the system draws, not WPF.)
+            double inner = 1;
             while (current != null)
             {
                 if (current is ToolTip tip)
                 {
-                    return (byte)Math.Round(255 * Math.Max(0, Math.Min(1, tip.Opacity)));
+                    return (byte)Math.Round(255 * Math.Max(0, Math.Min(1, tip.Opacity * inner)));
+                }
+
+                if (current is UIElement element)
+                {
+                    inner *= element.Opacity;
                 }
 
                 current = current is Visual or System.Windows.Media.Media3D.Visual3D
@@ -192,22 +203,142 @@ namespace RetroBar.Controls
             return 255;
         }
 
+        // ---- A still of the picture, for while the blocks of a preview move ----
+        // The picture is drawn by the system, in its own time, and a block that moves with a picture the system moves on its own beat (and the
+        // frame, which WPF hands over at its own) is two things moving unevenly against each other. For the moment the blocks move, the picture is
+        // taken from the screen as it is (the same pixels) and drawn by WPF, with the block; the system's picture is put back at the end.
+        private Image _still;
+        private bool _frozen;
+        private DispatcherTimer _stillTimer;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WindowRect
+        {
+            public int Left, Top, Right, Bottom;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hWnd, out WindowRect rect);
+
+        /// <summary>Shows a still of the picture, as it is on the screen now, over it (the system's picture stays, under it, until HideLive).</summary>
+        public bool Freeze()
+        {
+            if (_frozen)
+            {
+                return true;
+            }
+
+            if (_thumbHandle == IntPtr.Zero || ActualWidth <= 0 || ActualHeight <= 0 || _lastShown == null ||
+                PresentationSource.FromVisual(this) is not HwndSource source || !GetWindowRect(source.Handle, out WindowRect window))
+            {
+                return false;
+            }
+
+            NativeMethods.Rect place = Rect;
+            int width = place.Right - place.Left, height = place.Bottom - place.Top;
+            if (width <= 0 || height <= 0)
+            {
+                return false;
+            }
+
+            try
+            {
+                using var bitmap = new System.Drawing.Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+                using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
+                {
+                    graphics.CopyFromScreen(window.Left + place.Left, window.Top + place.Top, 0, 0, new System.Drawing.Size(width, height));
+                }
+
+                var data = bitmap.LockBits(new System.Drawing.Rectangle(0, 0, width, height), System.Drawing.Imaging.ImageLockMode.ReadOnly,
+                    System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+                BitmapSource picture;
+                try
+                {
+                    picture = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr32, null, data.Scan0, data.Stride * height, data.Stride);
+                }
+                finally
+                {
+                    bitmap.UnlockBits(data);
+                }
+
+                picture.Freeze();
+                _stillTimer?.Stop();
+                _still = new Image { Source = picture, Stretch = Stretch.Fill, SnapsToDevicePixels = true, IsHitTestVisible = false };
+                RenderOptions.SetBitmapScalingMode(_still, BitmapScalingMode.NearestNeighbor);
+                Content = _still;
+                _frozen = true;
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>Takes the system's picture off the screen (the still is what is seen).</summary>
+        public void HideLive()
+        {
+            if (!_frozen || _thumbHandle == IntPtr.Zero)
+            {
+                return;
+            }
+
+            var props = new NativeMethods.DWM_THUMBNAIL_PROPERTIES { dwFlags = NativeMethods.DWM_TNP_VISIBLE, fVisible = false };
+            NativeMethods.DwmUpdateThumbnailProperties(_thumbHandle, ref props);
+            _lastShown = null;
+        }
+
+        /// <summary>Puts the system's picture back, where the block is now, and takes the still away once it is there.</summary>
+        public void Thaw()
+        {
+            if (!_frozen)
+            {
+                return;
+            }
+
+            _frozen = false;
+            _lastShown = null;
+            Refresh();
+
+            _stillTimer ??= new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(50) };
+            _stillTimer.Tick -= StillTimer_Tick;
+            _stillTimer.Tick += StillTimer_Tick;
+            _stillTimer.Stop();
+            _stillTimer.Start();
+        }
+
+        private void StillTimer_Tick(object sender, EventArgs e)
+        {
+            _stillTimer.Stop();
+            if (!_frozen)
+            {
+                Content = null;
+                _still = null;
+            }
+        }
+
         public void Refresh()
         {
             if (this == null)
                 return;
 
-            if (_thumbHandle == IntPtr.Zero)
+            if (_thumbHandle == IntPtr.Zero || _frozen)
                 return;
 
             if (this != null)
             {
-                var clientAreaProps = new NativeMethods.DWM_THUMBNAIL_PROPERTIES
+                // (Once, not on every frame: this runs for every thumbnail on every frame the preview is open, and each call is to another
+                // process - the preview's frames were mostly spent on it.)
+                if (!_clientAreaOnlySet)
                 {
-                    dwFlags = NativeMethods.DWM_TNP_SOURCECLIENTAREAONLY,
-                    fSourceClientAreaOnly = true
-                };
-                NativeMethods.DwmUpdateThumbnailProperties(_thumbHandle, ref clientAreaProps);
+                    var clientAreaProps = new NativeMethods.DWM_THUMBNAIL_PROPERTIES
+                    {
+                        dwFlags = NativeMethods.DWM_TNP_SOURCECLIENTAREAONLY,
+                        fSourceClientAreaOnly = true
+                    };
+                    NativeMethods.DwmUpdateThumbnailProperties(_thumbHandle, ref clientAreaProps);
+                    _clientAreaOnlySet = true;
+                }
 
                 NativeMethods.DwmQueryThumbnailSourceSize(_thumbHandle, out NativeMethods.PSIZE size);
 
@@ -266,6 +397,15 @@ namespace RetroBar.Controls
                 Height = Math.Abs(DpiScale - 1.25) < 0.001 ? BoxHeight - 1 / DpiScale : BoxHeight;
                 props.rcDestination = Rect;
 
+                // Only when something is not as it was told to the system (the place, the size, the opacity): the same properties again are the
+                // same picture.
+                var shown = (props.rcDestination.Left, props.rcDestination.Top, props.rcDestination.Right, props.rcDestination.Bottom, props.opacity);
+                if (_lastShown == shown)
+                {
+                    return;
+                }
+
+                _lastShown = shown;
                 if (this != null)
                     NativeMethods.DwmUpdateThumbnailProperties(_thumbHandle, ref props);
             }
@@ -302,6 +442,11 @@ namespace RetroBar.Controls
             // itself fails (non-zero) if composition genuinely isn't available, and that is checked.
             if (SourceWindowHandle != IntPtr.Zero && Handle != IntPtr.Zero && NativeMethods.DwmRegisterThumbnail(Handle, SourceWindowHandle, out _thumbHandle) == 0)
             {
+                _clientAreaOnlySet = false;
+                _lastShown = null;
+                _frozen = false;
+                _still = null;
+                Content = null;
                 Refresh();
                 // once loaded, we need to refresh the thumbnail...
                 _renderingHandler = (s, a) => Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(Refresh));
