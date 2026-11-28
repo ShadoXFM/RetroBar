@@ -197,7 +197,7 @@
                                                                         <Setter Property="ItemContainerStyle">
                                                                             <Setter.Value>
                                                                                 <Style TargetType="ContentPresenter">
-                                                                                    <Setter Property="Margin" Value="6.4,0,0,0" />
+                                                                                    <Setter Property="Margin" Value="8,0,0,0" />
                                                                                     <Style.Triggers>
                                                                                         <Trigger Property="ItemsControl.AlternationIndex" Value="0">
                                                                                             <Setter Property="Margin" Value="0" />
@@ -218,7 +218,7 @@
                                                                                 <Setter Property="ItemContainerStyle">
                                                                                     <Setter.Value>
                                                                                         <Style TargetType="ContentPresenter">
-                                                                                    <Setter Property="Margin" Value="0,6.4,0,0" />
+                                                                                    <Setter Property="Margin" Value="0,8,0,0" />
                                                                                     <Style.Triggers>
                                                                                         <Trigger Property="ItemsControl.AlternationIndex" Value="0">
                                                                                             <Setter Property="Margin" Value="0" />
@@ -239,7 +239,7 @@
                                                                                 <Setter Property="ItemContainerStyle">
                                                                                     <Setter.Value>
                                                                                         <Style TargetType="ContentPresenter">
-                                                                                    <Setter Property="Margin" Value="0,6.4,0,0" />
+                                                                                    <Setter Property="Margin" Value="0,8,0,0" />
                                                                                     <Style.Triggers>
                                                                                         <Trigger Property="ItemsControl.AlternationIndex" Value="0">
                                                                                             <Setter Property="Margin" Value="0" />

@@ -107,17 +107,17 @@ namespace RetroBar.Controls
 
         private void InitHoverablePreview()
         {
+            GroupWindows.CollectionChanged += MirrorGroupToPreview;
+
             Loaded += (s, e) =>
             {
                 Settings.Instance.PropertyChanged += PreviewSettings_PropertyChanged;
-                GroupWindows.CollectionChanged += PreviewGroup_CollectionChanged;
                 UpdatePreviewToolTipService();
             };
 
             Unloaded += (s, e) =>
             {
                 Settings.Instance.PropertyChanged -= PreviewSettings_PropertyChanged;
-                GroupWindows.CollectionChanged -= PreviewGroup_CollectionChanged;
                 ClosePreview(false);
             };
 
@@ -191,31 +191,476 @@ namespace RetroBar.Controls
             }), DispatcherPriority.Loaded);
         }
 
-        private RECT? _previewRectBefore;
+        // ---- The windows of a tab come and go while its preview is open ----
+        // A window that is closed has its block fade away, and the blocks that are left glide together as the frame closes in round them; a
+        // window that is opened has the frame open out, the blocks glide apart, and its block fade in. The motion is all WPF's, in the window of the
+        // preview, from one clock - a layered window like this one is handed to the screen at about half its rate, and every beat of anything else
+        // moving against it (the pictures the system draws, which have a beat of their own) showed as unevenness. So while the blocks move, their
+        // pictures are stills (see TaskThumbnail.Freeze) that WPF moves with them, and the system's pictures are put back when they are at rest.
+        private static readonly TimeSpan PreviewItemFade = TimeSpan.FromMilliseconds(110);
 
-        // The windows of the tab change while its preview is open (one was closed): the preview is centered over the tab again, which
-        // moves it - so it slides there from where it was, rather than jumping.
-        private void PreviewGroup_CollectionChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        // How long a still has to be on the screen, under the system's picture, before that is taken away (or there is a frame with no picture).
+        private static readonly TimeSpan PreviewStillWait = TimeSpan.FromMilliseconds(30);
+
+        private Action _previewAfterStills;
+
+        // Takes a still of every picture, and when they are on the screen takes the system's pictures away and does next.
+        private void ShowStillsThen(Action next)
         {
-            if (AppButton.ToolTip is not ToolTip tip || !tip.IsOpen || _previewFadingOut || _previewRectBefore != null ||
-                PresentationSource.FromVisual(tip) is not HwndSource source || !GetWindowRect(source.Handle, out RECT before))
+            FlushPreviewStills();
+            List<TaskThumbnail> stills = AppButton.ToolTip is ToolTip tip
+                ? Descendants<TaskThumbnail>(tip).Where(t => t.Freeze()).ToList()
+                : new List<TaskThumbnail>();
+
+            var timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = PreviewStillWait };
+            bool done = false;
+            Action run = () =>
+            {
+                if (done)
+                {
+                    return;
+                }
+
+                done = true;
+                timer.Stop();
+                _previewAfterStills = null;
+                foreach (TaskThumbnail still in stills)
+                {
+                    still.HideLive();
+                }
+
+                next();
+            };
+            _previewAfterStills = run;
+            timer.Tick += (s, e) => run();
+            timer.Start();
+        }
+
+        // What waits for the stills is done at once (a change came before they were on the screen).
+        private void FlushPreviewStills()
+        {
+            Action run = _previewAfterStills;
+            _previewAfterStills = null;
+            run?.Invoke();
+        }
+
+        private void ThawPreviewPictures()
+        {
+            if (AppButton.ToolTip is ToolTip tip)
+            {
+                foreach (TaskThumbnail thumbnail in Descendants<TaskThumbnail>(tip))
+                {
+                    thumbnail.Thaw();
+                }
+            }
+        }
+
+        // Whether a window that was asked to close is going: true once it is hidden or gone, false when a prompt is up (the window is disabled
+        // while it waits for the answer, or has a window of its own over it), null while it is not known.
+        private static bool? ClosingWindowState(ApplicationWindow window)
+        {
+            IntPtr handle = window.Handle;
+            if (handle == IntPtr.Zero || !IsWindow(handle) || !IsWindowVisible(handle))
+            {
+                return true;
+            }
+
+            if (!IsWindowEnabled(handle) || GetLastActivePopup(handle) != handle)
+            {
+                return false;
+            }
+
+            return null;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowEnabled(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetLastActivePopup(IntPtr hWnd);
+
+        // A window whose block was taken out when it was asked to close, and which is still there (it asked to save something, say): its block is put back.
+        private void RestoreClosingWindow(ApplicationWindow window)
+        {
+            int inGroup = -1;
+            for (int i = 0; i < GroupWindows.Count; i++)
+            {
+                if (ReferenceEquals(GroupWindows[i], window))
+                {
+                    inGroup = i;
+                    break;
+                }
+            }
+
+            if (inGroup < 0 || PreviewWindows.Contains(window))
             {
                 return;
             }
 
-            _previewRectBefore = before;
-            Dispatcher.BeginInvoke(new Action(SlidePreviewToNewPlace), DispatcherPriority.Render);
+            int at = PreviewWindows.Count;
+            for (int i = inGroup + 1; i < GroupWindows.Count; i++)
+            {
+                int index = PreviewWindows.IndexOf(GroupWindows[i]);
+                if (index >= 0)
+                {
+                    at = index;
+                    break;
+                }
+            }
+
+            ChangePreview(() => PreviewWindows.Insert(at, window), window, AppButton.ToolTip is ToolTip { IsOpen: true } && !_previewFadingOut);
         }
 
-        private void SlidePreviewToNewPlace()
+        private void MirrorGroupToPreview(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
         {
-            RECT? before = _previewRectBefore;
-            _previewRectBefore = null;
+            bool open = AppButton.ToolTip is ToolTip { IsOpen: true } && !_previewFadingOut;
 
-            if (before != null)
+            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add && e.NewItems is { Count: 1 } && e.NewItems[0] is ApplicationWindow added &&
+                !PreviewWindows.Contains(added))
             {
-                SlidePreviewFrom(before.Value, false);
+                // Before the window that follows it in the tab (one that is only fading away is not in the tab any more, and is passed).
+                int at = PreviewWindows.Count;
+                for (int i = e.NewStartingIndex + 1; i < GroupWindows.Count; i++)
+                {
+                    int index = PreviewWindows.IndexOf(GroupWindows[i]);
+                    if (index >= 0)
+                    {
+                        at = index;
+                        break;
+                    }
+                }
+
+                ChangePreview(() => PreviewWindows.Insert(at, added), added, open);
+                return;
             }
+
+            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Remove && e.OldItems is { Count: 1 } && e.OldItems[0] is ApplicationWindow gone)
+            {
+                    if (!PreviewWindows.Contains(gone))
+                {
+                    // (Its block went when it was asked to close, see where the close button is pressed.)
+                    return;
+                }
+
+                if (!open)
+                {
+                    FlushPreviewStills();
+                    FinishPreviewMotion();
+                    PreviewWindows.Remove(gone);
+                    return;
+                }
+
+                // Its block fades away where it is; then it is taken out and the others glide over.
+                FlushPreviewStills();
+                FinishPreviewMotion();
+                if (TryOverlay(() => PreviewWindows.Remove(gone), null, gone))
+                {
+                    return;
+                }
+
+                ContentPresenter container = PreviewContainer(gone);
+                if (container == null)
+                {
+                    ChangePreview(() => PreviewWindows.Remove(gone), null, true);
+                    return;
+                }
+
+                container.IsHitTestVisible = false;
+                ShowStillsThen(() => RunPreviewMotion(PreviewItemFade, null, progress => container.Opacity = 1 - progress, () =>
+                    ChangePreview(() => PreviewWindows.Remove(gone), null, AppButton.ToolTip is ToolTip { IsOpen: true } && !_previewFadingOut, true)));
+                return;
+            }
+
+            // Anything else (a move, a reset): the preview shows the tab as it is now.
+            FlushPreviewStills();
+            FinishPreviewMotion();
+            PreviewWindows.Clear();
+            foreach (ApplicationWindow window in GroupWindows)
+            {
+                PreviewWindows.Add(window);
+            }
+        }
+
+        // One motion at a time, from the screen's frames (CompositionTarget.Rendering): frame gets the eased progress, from 0 to 1.
+        private Action<double> _previewMotionFrame;
+        private Action _previewMotionDone;
+        private IEasingFunction _previewMotionEase;
+        private System.Diagnostics.Stopwatch _previewMotionClock;
+        private TimeSpan _previewMotionTime;
+        private EventHandler _previewMotionHandler;
+
+        private void RunPreviewMotion(TimeSpan time, IEasingFunction ease, Action<double> frame, Action done)
+        {
+            FinishPreviewMotion();
+            _previewMotionFrame = frame;
+            _previewMotionDone = done;
+            _previewMotionEase = ease;
+            _previewMotionTime = time;
+            _previewMotionClock = System.Diagnostics.Stopwatch.StartNew();
+            PreviewGlow(false);
+            frame(0);
+            _previewMotionHandler = (s, args) =>
+            {
+                double raw = Math.Clamp(_previewMotionClock.Elapsed.TotalMilliseconds / _previewMotionTime.TotalMilliseconds, 0, 1);
+                _previewMotionFrame(_previewMotionEase == null ? raw : _previewMotionEase.Ease(raw));
+                if (raw >= 1)
+                {
+                    FinishPreviewMotion();
+                }
+            };
+            CompositionTarget.Rendering += _previewMotionHandler;
+        }
+
+        // Ends the motion where it ends (the last frame, then done), at once if it is still going.
+        private void FinishPreviewMotion()
+        {
+            FinishOverlay();
+            if (_previewMotionHandler == null)
+            {
+                return;
+            }
+
+            CompositionTarget.Rendering -= _previewMotionHandler;
+            _previewMotionHandler = null;
+            Action<double> frame = _previewMotionFrame;
+            Action done = _previewMotionDone;
+            _previewMotionFrame = null;
+            _previewMotionDone = null;
+            frame?.Invoke(1);
+            PreviewGlow(true);
+            done?.Invoke();
+        }
+
+        // The X of each block's close button is the picture for the monitor's scale, put in when the preview opens (see ScaleCloseGlyphToPixels): the
+        // blocks that were there are given theirs again after a change, and a block that came after the preview opened is given its first.
+        private void FitPreviewCloseButtons()
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (AppButton.ToolTip is ToolTip { IsOpen: true } tip && PresentationSource.FromVisual(tip) is HwndSource source)
+                {
+                    ScaleCloseGlyphToPixels(tip, source);
+                }
+            }), DispatcherPriority.Loaded);
+        }
+
+        // The soft dark glow behind the text of the previews (PopupContentShadow, an effect on the whole line of them) is drawn again, in software,
+        // every frame that anything in the line changes. It is off while the blocks move.
+        private int _previewItemAnimations;
+        private ItemsControl _previewItemsWithoutGlow;
+
+        private void PreviewGlow(bool on)
+        {
+            if (on)
+            {
+                if (--_previewItemAnimations > 0)
+                {
+                    return;
+                }
+
+                _previewItemAnimations = 0;
+                _previewItemsWithoutGlow?.SetResourceReference(UIElement.EffectProperty, "PopupContentShadow");
+                _previewItemsWithoutGlow = null;
+                return;
+            }
+
+            if (_previewItemAnimations++ > 0 || AppButton.ToolTip is not ToolTip tip)
+            {
+                return;
+            }
+
+            _previewItemsWithoutGlow = Descendants<ItemsControl>(tip).FirstOrDefault(c => c.Name == "PreviewItems");
+            if (_previewItemsWithoutGlow != null)
+            {
+                _previewItemsWithoutGlow.Effect = null;
+            }
+        }
+
+        private bool PreviewVertical => Settings.Instance.Edge is ManagedShell.AppBar.AppBarEdge.Left or ManagedShell.AppBar.AppBarEdge.Right;
+
+        private static ContentPresenter ContainerOf(FrameworkElement root)
+        {
+            for (DependencyObject parent = root; parent != null; parent = VisualTreeHelper.GetParent(parent))
+            {
+                if (parent is ContentPresenter presenter)
+                {
+                    return presenter;
+                }
+            }
+
+            return null;
+        }
+
+        private ContentPresenter PreviewContainer(ApplicationWindow window)
+        {
+            if (AppButton.ToolTip is not ToolTip tip || !tip.IsOpen)
+            {
+                return null;
+            }
+
+            PreviewItem item = GetPreviewItems(tip).FirstOrDefault(i => ReferenceEquals(i.Window, window));
+            return item == null ? null : ContainerOf(item.Root);
+        }
+
+        // Where each block is along the line of them (the place it is laid out at, not where a transform has moved it).
+        private Dictionary<ApplicationWindow, double> PreviewPositions(ToolTip tip, ItemsControl items)
+        {
+            var positions = new Dictionary<ApplicationWindow, double>();
+            foreach (PreviewItem item in GetPreviewItems(tip))
+            {
+                ContentPresenter container = ContainerOf(item.Root);
+                if (container != null)
+                {
+                    Point at = container.TranslatePoint(new Point(), items);
+                    positions[item.Window] = PreviewVertical ? at.Y : at.X;
+                }
+            }
+
+            return positions;
+        }
+
+        // Makes the change to the list of windows. The window of the preview is held at the size it has (or is to have, if that is more) while the
+        // frame in it closes in or opens out about its middle - the middle the window is centered on, so the frame stays over the tab - and is
+        // neither resized nor moved on any frame; its size and place are put right in one step when the motion is over. The blocks that stay
+        // glide from where they were along the line; the block of a window that came fades in once they are in place. On a bar at the side the
+        // change is made at once. (stillsShown: the stills are up already, the block of a window that went has faded away.)
+        private void ChangePreview(Action change, ApplicationWindow entering, bool animate, bool stillsShown = false)
+        {
+            FlushPreviewStills();
+            FinishPreviewMotion();
+            ToolTip tip = AppButton.ToolTip as ToolTip;
+            Grid root = tip == null || !animate || PreviewVertical ? null : Descendants<Grid>(tip).FirstOrDefault(g => g.Name == "PreviewRoot");
+            ContentControl frame = root == null ? null : Descendants<ContentControl>(root).FirstOrDefault(c => c.Tag as string == "PreviewPopup");
+            ItemsControl items = frame == null ? null : Descendants<ItemsControl>(frame).FirstOrDefault(c => c.Name == "PreviewItems");
+            if (items == null || root.ActualWidth <= 0 || frame.ActualWidth <= 0)
+            {
+                change();
+                if (stillsShown)
+                {
+                    root?.UpdateLayout();
+                    ThawPreviewPictures();
+                }
+
+                FitPreviewCloseButtons();
+                return;
+            }
+
+            if (!stillsShown)
+            {
+                if (TryOverlay(change, entering, null))
+                {
+                    return;
+                }
+
+                ShowStillsThen(() => ChangePreview(change, entering, animate, true));
+                return;
+            }
+
+            double frameBefore = frame.ActualWidth, rootBefore = root.ActualWidth;
+            Dictionary<ApplicationWindow, double> before = PreviewPositions(tip, items);
+            HorizontalAlignment alignment = frame.HorizontalAlignment;
+
+            // The window keeps its size, and the frame is centered in it, while the list changes.
+            root.MinWidth = rootBefore;
+            frame.HorizontalAlignment = HorizontalAlignment.Center;
+            change();
+            root.UpdateLayout();
+
+            double frameAfter = frame.ActualWidth, rootAfter = root.ActualWidth;
+            Dictionary<ApplicationWindow, double> after = PreviewPositions(tip, items);
+
+            // The window is as wide as the widest of what it was and what it is to be, until the motion is over; the frame is as wide as it was.
+            root.MinWidth = Math.Max(rootBefore, rootAfter);
+            frame.Width = frameBefore;
+            root.UpdateLayout();
+
+            var moving = new List<(TranslateTransform Shift, double From)>();
+            ContentPresenter coming = null;
+            foreach (PreviewItem item in GetPreviewItems(tip))
+            {
+                ContentPresenter container = ContainerOf(item.Root);
+                if (container == null || !after.TryGetValue(item.Window, out double place))
+                {
+                    continue;
+                }
+
+                container.RenderTransform = null;
+                container.Opacity = 1;
+                if (ReferenceEquals(item.Window, entering))
+                {
+                    // (Not seen until the others are in place.)
+                    container.Opacity = 0;
+                    container.IsHitTestVisible = false;
+                    coming = container;
+                    continue;
+                }
+
+                double from = before.TryGetValue(item.Window, out double was) ? was - place : 0;
+                if (Math.Abs(from) < 0.5)
+                {
+                    continue;
+                }
+
+                var shift = new TranslateTransform();
+                container.RenderTransform = shift;
+                moving.Add((shift, from));
+            }
+
+            // The blur stays at the smaller of the two frames, made once (see PopupBlur.Hold).
+            PopupShadow shadow = Descendants<PopupShadow>(root).FirstOrDefault();
+            shadow?.HoldBlur(Math.Max(0, frameBefore - frameAfter) / 2);
+
+            RunPreviewMotion(PreviewSlideIn, new CubicEase { EasingMode = EasingMode.EaseOut }, progress =>
+            {
+                double remaining = 1 - progress;
+                frame.Width = frameBefore + (frameAfter - frameBefore) * progress;
+                foreach (var m in moving)
+                {
+                    m.Shift.X = m.From * remaining;
+                }
+            }, () =>
+            {
+                foreach (PreviewItem item in GetPreviewItems(tip))
+                {
+                    ContentPresenter container = ContainerOf(item.Root);
+                    if (container != null && container != coming)
+                    {
+                        container.RenderTransform = null;
+                        container.Opacity = 1;
+                        container.IsHitTestVisible = true;
+                    }
+                }
+
+                frame.ClearValue(FrameworkElement.WidthProperty);
+                frame.HorizontalAlignment = alignment;
+                root.ClearValue(FrameworkElement.MinWidthProperty);
+                root.UpdateLayout();
+                shadow?.ReleaseBlur();
+                FitPreviewCloseButtons();
+
+                // The window has its size and place when the system's pictures are put back (they are placed by it).
+                var settle = new DispatcherTimer(DispatcherPriority.Render) { Interval = PreviewStillWait };
+                settle.Tick += (s, e) =>
+                {
+                    settle.Stop();
+                    ThawPreviewPictures();
+                    if (coming != null)
+                    {
+                        RunPreviewMotion(PreviewItemFade, null, progress => coming.Opacity = progress, () =>
+                        {
+                            coming.Opacity = 1;
+                            coming.IsHitTestVisible = true;
+                        });
+                    }
+                };
+                settle.Start();
+            });
         }
 
         // Moves the preview from where it was (a screen rectangle) to where it is now, over the preview's slide time. A preview
@@ -341,6 +786,7 @@ namespace RetroBar.Controls
                 _previewOwner.ClosePreview();
             }
 
+            FinishOverlay();
             _previewOwner = this;
             tip.PlacementTarget = AppButton;
 
@@ -362,6 +808,11 @@ namespace RetroBar.Controls
             ClearPreviewSlide(tip);
             tip.Opacity = startOpacity;
             SetPreviewKeepOpen(tip, true);
+            if (!tip.IsOpen)
+            {
+                _previewOpenedAt = Environment.TickCount64;
+            }
+
             tip.IsOpen = true;
 
             if (tip.Parent is System.Windows.Controls.Primitives.Popup openedPopup)
@@ -534,6 +985,7 @@ namespace RetroBar.Controls
         // animate: fade out (the normal case); false closes at once (tab unloaded, thumbnails turned off).
         private void ClosePreview(bool animate = true)
         {
+            FinishOverlay();
             CloseWindowMenu(animate);
             _previewShowTimer?.Stop();
             _previewPollTimer?.Stop();
@@ -845,20 +1297,54 @@ namespace RetroBar.Controls
                         // Its thumbnail has gone grey (the window's icon on a plain box) in the moments before the window is
                         // gone from the list, so it is hidden - kept in its place, so the others don't move yet - at once. If the
                         // window is still there a little later (it asked to save something, say), it is shown again.
+                        // (The window itself takes a while to go - the preview waited for that to move the others - so its block is taken out
+                        // now, with the motion of the others, while the window is still there to take the picture of; see TryOverlay.)
                         FrameworkElement closing = item?.Root;
-                        if (closing != null)
+                        ApplicationWindow closingWindow = item?.Window;
+
+                        // (Asked on another thread: the message is sent to the window and waits for it, which for a window of Explorer is a
+                        // good while, and the motion of the preview waited with it. And not before the motion's window is up: a window that is
+                        // closing dims its picture, which the preview shows, in the moments before that.)
+                        Action sendClose = () => System.Threading.Tasks.Task.Run(() =>
                         {
-                            closing.Visibility = Visibility.Hidden;
+                            try
+                            {
+                                target.Close();
+                            }
+                            catch (Exception)
+                            {
+                            }
+                        });
+                        bool taken = closingWindow != null && PreviewWindows.Contains(closingWindow) &&
+                            TryOverlay(() => PreviewWindows.Remove(closingWindow), null, closingWindow, () => ClosingWindowState(closingWindow), sendClose);
+                        if (closing != null || taken)
+                        {
+                            if (!taken)
+                            {
+                                closing.Visibility = Visibility.Hidden;
+                            }
+
                             var restore = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
                             restore.Tick += (t, a) =>
                             {
                                 restore.Stop();
-                                closing.Visibility = Visibility.Visible;
+                                if (taken)
+                                {
+                                    RestoreClosingWindow(closingWindow);
+                                }
+                                else
+                                {
+                                    closing.Visibility = Visibility.Visible;
+                                }
                             };
                             restore.Start();
                         }
 
-                        Dispatcher.BeginInvoke(new Action(() => target.Close()));
+                        if (!taken)
+                        {
+                            sendClose();
+                        }
+
                         break;
                     }
 

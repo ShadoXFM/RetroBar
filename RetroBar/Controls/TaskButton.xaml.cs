@@ -51,7 +51,7 @@ namespace RetroBar.Controls
             SetMonitorTags();
             InitHoverablePreview();
             InitProgressBar();
-            AppButton.Tag = GroupWindows;
+            AppButton.Tag = PreviewWindows;
             HitAreaExtension.SetEnabled(AppButton, true);
         }
 
@@ -63,6 +63,10 @@ namespace RetroBar.Controls
         /// Kept in AppButton.Tag so the preview, which is a separate popup, can show one thumbnail each.
         /// </summary>
         public ObservableCollection<ApplicationWindow> GroupWindows { get; } = new();
+
+        /// <summary>The windows the preview shows: GroupWindows, except that a window that was closed stays in it while its block slides away, and one
+        /// that was opened slides in (see TaskButton.Preview.cs). The preview, a separate popup, takes it from AppButton.Tag.</summary>
+        public ObservableCollection<ApplicationWindow> PreviewWindows { get; } = new();
 
         public static readonly DependencyProperty IsGroupActiveProperty = DependencyProperty.Register(
             nameof(IsGroupActive), typeof(bool), typeof(TaskButton), new PropertyMetadata(false));

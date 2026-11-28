@@ -34,6 +34,38 @@ namespace RetroBar.Controls
 
         private const int LOCALE_NAME_MAX_LENGTH = 85;
 
+        /// <summary>The button is down on the clock: the theme's template shows its pressed glass (see ClockTemplateKey).</summary>
+        public static readonly DependencyProperty IsPressedLookProperty = DependencyProperty.Register(
+            nameof(IsPressedLook), typeof(bool), typeof(Clock), new PropertyMetadata(false, (d, e) => ((Clock)d).ApplyPressedLook((bool)e.NewValue)));
+
+        public bool IsPressedLook
+        {
+            get => (bool)GetValue(IsPressedLookProperty);
+            private set => SetValue(IsPressedLookProperty, value);
+        }
+
+        // The pressed look is set on the template's own parts (the glass of a pressed tab, and the text a pixel right and down, as a tab's content is).
+        private void ApplyPressedLook(bool pressed)
+        {
+            if (Template == null)
+            {
+                return;
+            }
+
+            ApplyTemplate();
+            if (Template.FindName("ClockDownGlass", this) is UIElement glass)
+            {
+                glass.Visibility = pressed ? Visibility.Visible : Visibility.Collapsed;
+            }
+
+            if (Template.FindName("ClockContent", this) is FrameworkElement content)
+            {
+                // (A render transform: a margin would make the clock larger, and what is at its left would be moved.)
+                double pixel = 1 / VisualTreeHelper.GetDpi(this).DpiScaleX;
+                content.RenderTransform = pressed ? new TranslateTransform(pixel, pixel) : null;
+            }
+        }
+
         public Clock()
         {
             InitializeComponent();
@@ -218,6 +250,8 @@ namespace RetroBar.Controls
         [DllImport("kernel32.dll")]
         private static extern int GetUserDefaultLCID();
 
+        // The click is done when the button is let go over the clock, as a tab's is: the clock has its pressed look while the button is down (it
+        // would not be seen if the flyout opened at the press, which keeps the program busy for a moment).
         private void Clock_OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
             if (Settings.Instance.ClockClickAction == ClockClickOption.DoNothing)
@@ -226,7 +260,44 @@ namespace RetroBar.Controls
             }
 
             e.Handled = true;
+            CaptureMouse();
+            IsPressedLook = true;
+        }
 
+        private bool PointerIsOnClock(MouseEventArgs e)
+        {
+            // (The area to click reaches past the clock's box: see the theme's template.)
+            Point position = e.GetPosition(this);
+            return position.X >= -3 && position.Y >= -24 && position.X < ActualWidth && position.Y < ActualHeight + 24;
+        }
+
+        private void Clock_OnMouseMove(object sender, MouseEventArgs e)
+        {
+            if (IsMouseCaptured)
+            {
+                IsPressedLook = PointerIsOnClock(e);
+            }
+        }
+
+        private void Clock_OnMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            if (!IsMouseCaptured)
+            {
+                return;
+            }
+
+            bool inside = PointerIsOnClock(e);
+            ReleaseMouseCapture();
+            IsPressedLook = false;
+            e.Handled = true;
+            if (inside)
+            {
+                RunClockClick();
+            }
+        }
+
+        private void RunClockClick()
+        {
             switch (Settings.Instance.ClockClickAction)
             {
                 case ClockClickOption.OpenModernCalendar:

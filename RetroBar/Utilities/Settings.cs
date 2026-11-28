@@ -205,6 +205,14 @@ namespace RetroBar.Utilities
             set => Set(ref _widgetDetails, value);
         }
 
+        // The speed of the network connection, after the memory (see NetworkDisplay).
+        private bool _showNetwork = true;
+        public bool ShowNetwork
+        {
+            get => _showNetwork;
+            set => Set(ref _showNetwork, value);
+        }
+
         // The memory in use, after the CPU temperature (see RamDisplay).
         private bool _showRam = true;
         public bool ShowRam

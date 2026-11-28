@@ -13,6 +13,7 @@
     <ApplicationIcon>Resources\retrobar.ico</ApplicationIcon>
     <Platforms>AnyCPU;x86;ARM64</Platforms>
     <LangVersion>12</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

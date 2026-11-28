@@ -376,9 +376,12 @@
                 </StackPanel>
             </TabItem>
             <TabItem Header="{DynamicResource notification_area}">
+                <!-- As high as the first tab, whatever is in it: this tab has more in it than the first has room for (the widgets' settings), so it scrolls. -->
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled"
+                              Height="{Binding ElementName=FirstTabContent, Path=ActualHeight}">
                 <StackPanel Orientation="Vertical"
-                            Margin="10"
-                            Height="{Binding ElementName=FirstTabContent, Path=ActualHeight}">
+                            Margin="10">
                     <Border Style="{StaticResource PreviewBorder}">
                         <ContentControl x:Name="NotificationAreaPreviewControl"
                                         IsHitTestVisible="False"
@@ -585,6 +588,10 @@
                                       IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=ShowRam, UpdateSourceTrigger=PropertyChanged}">
                                 <Label Content="{DynamicResource show_ram}" />
                             </CheckBox>
+                            <CheckBox x:Name="cbShowNetwork"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=ShowNetwork, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource show_network}" />
+                            </CheckBox>
                             <CheckBox x:Name="cbWidgetDetails"
                                       IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=WidgetDetails, UpdateSourceTrigger=PropertyChanged}">
                                 <Label Content="{DynamicResource widget_details}"
@@ -676,6 +683,7 @@
                         </StackPanel>
                     </GroupBox>
                 </StackPanel>
+                </ScrollViewer>
             </TabItem>
             <TabItem Header="{DynamicResource advanced_tab}">
                 <DockPanel Margin="10"

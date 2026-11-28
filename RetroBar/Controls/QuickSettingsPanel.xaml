@@ -1,0 +1,117 @@
+<UserControl x:Class="RetroBar.Controls.QuickSettingsPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:utilities="clr-namespace:RetroBar.Utilities"
+             IsVisibleChanged="QuickSettingsPanel_OnIsVisibleChanged"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True">
+    <UserControl.Resources>
+        <Style x:Key="QuickSettingsGlyph" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+        <Style x:Key="QuickSettingsLabel" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{DynamicResource WidgetLabelFontFamily}" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{DynamicResource ButtonForeground}" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="MaxWidth" Value="64" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="MaxHeight" Value="30" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,3,0,0" />
+        </Style>
+    </UserControl.Resources>
+    <!-- The quick settings: the push buttons of the visual style (the tiles of the Wi-Fi, the Bluetooth and the airplane mode, each with an arrow
+         beside it for its menu, lit while they are on, and the name under each); under them the speaker with the arrow of the sound outputs, and
+         the brightness (when the monitor has one) as the media popup's slider. -->
+    <StackPanel>
+        <UniformGrid Columns="3">
+            <StackPanel HorizontalAlignment="Center">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                    <Border x:Name="WifiTile" Width="42" Height="34" Background="Transparent">
+                        <Grid>
+                            <utilities:NineSlice x:Name="WifiFace" Source="{DynamicResource Win7PushButtonImage}" Margins="4,4,4,4" StateCount="6" />
+                            <utilities:NineSlice x:Name="WifiOverlay" Source="{DynamicResource Win7PushButtonImage}" Margins="4,4,4,4" StateCount="6" Opacity="0" />
+                            <TextBlock Text="&#xE701;" Style="{DynamicResource QuickSettingsGlyph}" />
+                        </Grid>
+                    </Border>
+                    <Border x:Name="WifiChevron" Width="18" Height="34" Margin="1,0,0,0" Background="Transparent">
+                        <Grid>
+                            <utilities:NineSlice x:Name="WifiChevronFace" Source="{DynamicResource Win7PushButtonImage}" Margins="4,4,4,4" StateCount="6" />
+                            <TextBlock Text="&#xE76C;" FontSize="10" Style="{DynamicResource QuickSettingsGlyph}" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+                <TextBlock x:Name="WifiLabel" Style="{DynamicResource QuickSettingsLabel}" />
+            </StackPanel>
+            <StackPanel HorizontalAlignment="Center">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                    <Border x:Name="BluetoothTile" Width="42" Height="34" Background="Transparent">
+                        <Grid>
+                            <utilities:NineSlice x:Name="BluetoothFace" Source="{DynamicResource Win7PushButtonImage}" Margins="4,4,4,4" StateCount="6" />
+                            <utilities:NineSlice x:Name="BluetoothOverlay" Source="{DynamicResource Win7PushButtonImage}" Margins="4,4,4,4" StateCount="6" Opacity="0" />
+                            <TextBlock Text="&#xE702;" Style="{DynamicResource QuickSettingsGlyph}" />
+                        </Grid>
+                    </Border>
+                    <Border x:Name="BluetoothChevron" Width="18" Height="34" Margin="1,0,0,0" Background="Transparent">
+                        <Grid>
+                            <utilities:NineSlice x:Name="BluetoothChevronFace" Source="{DynamicResource Win7PushButtonImage}" Margins="4,4,4,4" StateCount="6" />
+                            <TextBlock Text="&#xE76C;" FontSize="10" Style="{DynamicResource QuickSettingsGlyph}" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+                <TextBlock Text="{DynamicResource quick_settings_bluetooth}" Style="{DynamicResource QuickSettingsLabel}" />
+            </StackPanel>
+            <StackPanel HorizontalAlignment="Center">
+                <Border x:Name="AirplaneTile" Width="61" Height="34" Background="Transparent">
+                    <Grid>
+                        <utilities:NineSlice x:Name="AirplaneFace" Source="{DynamicResource Win7PushButtonImage}" Margins="4,4,4,4" StateCount="6" />
+                        <utilities:NineSlice x:Name="AirplaneOverlay" Source="{DynamicResource Win7PushButtonImage}" Margins="4,4,4,4" StateCount="6" Opacity="0" />
+                        <TextBlock Text="&#xE709;" Style="{DynamicResource QuickSettingsGlyph}" />
+                    </Grid>
+                </Border>
+                <TextBlock Text="{DynamicResource quick_settings_airplane}" Style="{DynamicResource QuickSettingsLabel}" />
+            </StackPanel>
+        </UniformGrid>
+        <!-- The volume has no slider (the mouse wheel over the panel moves it): the speaker, which a click mutes, and the arrow of the sound outputs;
+             and the brightness beside them, when the monitor the clock is on has one to give. -->
+        <Grid Margin="2,10,2,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <Border x:Name="MuteButton" Width="22" Height="22" Background="Transparent">
+                    <TextBlock x:Name="VolumeGlyph" Text="&#xE767;" FontSize="14" Style="{DynamicResource QuickSettingsGlyph}" />
+                </Border>
+                <Border x:Name="SoundChevron" Width="21" Height="20" Background="Transparent">
+                    <utilities:NineSlice x:Name="SoundArrow" Source="{DynamicResource Win7TrayArrowImage}" StateCount="3" State="0" IsHitTestVisible="False" />
+                </Border>
+            </StackPanel>
+            <Grid x:Name="BrightnessRow" Grid.Column="1" Margin="4,0,0,0" Visibility="Hidden">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="22" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="&#xE706;" FontSize="14" Style="{DynamicResource QuickSettingsGlyph}" />
+                <Slider x:Name="BrightnessSlider"
+                        Grid.Column="1"
+                        Style="{DynamicResource MediaSeekSliderStyle}"
+                        Minimum="0"
+                        Maximum="100"
+                        Height="20"
+                        Margin="4,0,2,0"
+                        VerticalAlignment="Center"
+                        IsMoveToPointEnabled="True"
+                        ValueChanged="BrightnessSlider_OnValueChanged" />
+            </Grid>
+        </Grid>
+    </StackPanel>
+</UserControl>

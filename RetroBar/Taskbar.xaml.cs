@@ -88,16 +88,18 @@ namespace RetroBar
             IsCpuTempInTray = IsCpuTempShown && !_windows11Applied;
             if (RamDisplayControl != null)
             {
-                RamDisplayControl.InTray = !_windows11Applied;
+                RamDisplayControl.InTray = !_windows11Applied && !NetworkDisplayControl.IsVisible;
+                NetworkDisplayControl.InTray = !_windows11Applied;
 
                 // Whichever of them is the last in the tray box has room at its right.
-                CpuTempDisplayControl.TrayRoom = !_windows11Applied && !RamDisplayControl.IsVisible ? Controls.RamDisplay.TrayRoomSize : 0;
+                CpuTempDisplayControl.TrayRoom = !_windows11Applied && !RamDisplayControl.IsVisible && !NetworkDisplayControl.IsVisible ? Controls.RamDisplay.TrayRoomSize : 0;
 
                 // The graphs and the weather in words are the Windows 11 style's.
                 bool details = _windows11Applied && Settings.Instance.WidgetDetails;
                 WeatherDisplayControl.Details = details;
                 CpuTempDisplayControl.Details = details;
                 RamDisplayControl.Details = details;
+                NetworkDisplayControl.Details = details;
             }
         }
 
@@ -152,6 +154,7 @@ namespace RetroBar
 
             InitializeComponent();
             RamDisplayControl.IsVisibleChanged += (s, e) => UpdateTrayContentFlags();
+            NetworkDisplayControl.IsVisibleChanged += (s, e) => UpdateTrayContentFlags();
             DataContext = _shellManager;
             StartButton.StartMenuMonitor = startMenuMonitor;
 

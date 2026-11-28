@@ -714,19 +714,16 @@ namespace RetroBar.Controls
             // itself has no embedded/reported cover art, instead of showing nothing - any player,
             // not just one specific app. FindSourceAppWindow does a small linear search, so it's
             // looked up once and reused for both images below rather than twice.
-            // (No longer: a track with no cover has no art, not the app's icon - see below.)
+            ApplicationWindow sourceWindow = Settings.Instance.ShowMediaPlayerAlbumArt ? FindSourceAppWindow() : null;
 
             // An image with nothing in it (a source that has no cover, and an icon the system gives blank) is no art: it left an empty
-            // gap where the art would be. Nor is a logo the player gives as the cover when it has none (VLC's cone, foobar2000's logo): it is
-            // the app's icon by another way, and the track has no art.
+            // gap where the art would be.
             ImageSource cover = Settings.Instance.ShowMediaPlayerAlbumArt ? Visible(_sessionManager?.Thumbnail) : null;
-            if (cover != null && IsTransparentLogo(cover))
-            {
-                cover = null;
-            }
+            ImageSource art = cover ?? (Settings.Instance.ShowMediaPlayerAlbumArt ? Visible(sourceWindow?.Icon) : null);
 
-            ImageSource art = cover;
-            _albumArtIsAppIcon = false;
+            // The app's icon in place of a cover, or a logo the player gives as the cover (VLC's cone, foobar2000's logo): it has clear parts,
+            // which the VU meter shows behind.
+            _albumArtIsAppIcon = art != null && (cover == null || IsTransparentLogo(cover));
 
             AlbumArtImage.Source = art;
             // Hidden, not Visible/Collapsed: it still reserves its normal layout slot (used
@@ -740,12 +737,7 @@ namespace RetroBar.Controls
             // taskbar row uses, since the popup shows it much bigger - the app icon fallback has
             // no separate large version, so it's reused as-is here too (a small icon, upscaled by
             // the popup's own Image, beats nothing).
-            ImageSource largeArt = Settings.Instance.ShowMediaPlayerAlbumArt ? Visible(_sessionManager?.LargeThumbnail) : null;
-            if (largeArt != null && (cover == null || IsTransparentLogo(largeArt)))
-            {
-                largeArt = null;
-            }
-
+            ImageSource largeArt = Settings.Instance.ShowMediaPlayerAlbumArt ? Visible(_sessionManager?.LargeThumbnail) ?? Visible(sourceWindow?.Icon) : null;
             SeekAlbumArtImage.Source = largeArt;
             SeekAlbumArtImage.Visibility = largeArt == null ? Visibility.Collapsed : Visibility.Visible;
             UpdateSeekArtWidthRef();

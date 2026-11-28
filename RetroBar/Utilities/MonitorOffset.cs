@@ -162,7 +162,7 @@ namespace RetroBar.Utilities
                 element.Unloaded += (sender, args) => window.DpiChanged -= dpiHandler;
             }
 
-            if (element is System.Windows.Controls.Image)
+            if (IsSnapped(element))
             {
                 // An Image's pixel-snapped transform depends on its laid-out size and position,
                 // which don't exist yet when Apply first runs (an icon's source usually arrives
@@ -241,7 +241,7 @@ namespace RetroBar.Utilities
             string deviceName = FindDeviceName(element);
             MonitorOffsetValue offset = MonitorAdjustments.Get(deviceName, tag);
 
-            if (element is not System.Windows.Controls.Image || !TryApplySnappedImageTransform(element, offset))
+            if (!IsSnapped(element) || !TryApplySnappedImageTransform(element, offset))
             {
                 ApplyPlainTransform(element, offset);
             }
@@ -410,6 +410,12 @@ namespace RetroBar.Utilities
         // (the tray's icons were at x.75 and y.5 on a 125% monitor, from the padding and the nudges of the boxes around them), and WPF draws
         // an image at such a position blended with its neighbours - all of them soft, even the icons that are the size they are shown at.
         private static readonly System.Collections.Generic.HashSet<string> AlwaysSnapped = new() { "TrayIcon" };
+
+        // Elements drawn on whole device pixels: the images, and the mask of the weather icon in the bar (a rectangle that is filled with the text
+        // colour and has the icon as its opacity mask, which was placed at fractions of a pixel by the plain transform, and so softer than the
+        // same icon drawn by an image).
+        private static bool IsSnapped(FrameworkElement element) =>
+            element is System.Windows.Controls.Image || (element is System.Windows.Shapes.Rectangle && element.Name == "WeatherBarIcon");
 
         private static bool TryApplySnappedImageTransform(FrameworkElement element, MonitorOffsetValue offset)
         {

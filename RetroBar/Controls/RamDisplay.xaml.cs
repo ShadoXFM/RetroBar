@@ -73,6 +73,8 @@ namespace RetroBar.Controls
 
         private void RamDisplay_OnLoaded(object sender, RoutedEventArgs e)
         {
+            HoverPopups.StartMenuClosed -= OnStartMenuClosed;
+            HoverPopups.StartMenuClosed += OnStartMenuClosed;
             Settings.Instance.PropertyChanged += Settings_PropertyChanged;
 
             if (Settings.Instance.ShowRam)
@@ -190,7 +192,7 @@ namespace RetroBar.Controls
         // forecast does (see WeatherDisplay).
         private static readonly TimeSpan GraphOpenDelay = TimeSpan.FromMilliseconds(250);
         private static readonly TimeSpan GraphCloseDelay = TimeSpan.FromMilliseconds(350);
-        private const double ShadowRoom = 6;
+        private const double ShadowRoom = 10;
         private const double FrameStyleMargin = 2.4;
 
         private DispatcherTimer _graphOpenTimer;
@@ -225,6 +227,15 @@ namespace RetroBar.Controls
             return timer;
         }
 
+        // The Start menu has gone with the pointer on this widget: it opens its popup as if the pointer had just come on it.
+        private void OnStartMenuClosed()
+        {
+            if (IsVisible && IsMouseOver)
+            {
+                RamPanel_OnMouseEnter(this, null);
+            }
+        }
+
         private void RamPanel_OnMouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
         {
             _graphCloseTimer?.Stop();
@@ -257,9 +268,22 @@ namespace RetroBar.Controls
         private void ScheduleGraphClose()
         {
             _graphOpenTimer?.Stop();
-            _graphCloseTimer ??= MakeTimer(GraphCloseDelay, () => _slide.Hide());
+            _graphCloseTimer ??= MakeTimer(GraphCloseDelay, CloseUnlessPointerIsOver);
             _graphCloseTimer.Stop();
             _graphCloseTimer.Start();
+        }
+
+        // The pointer is in the popup's window outside what is drawn (the room of its shadow), or on the widget again: it stays, and is asked
+        // again after the same delay.
+        private void CloseUnlessPointerIsOver()
+        {
+            if (IsMouseOver || _slide.PointerOverWindow())
+            {
+                _graphCloseTimer.Start();
+                return;
+            }
+
+            _slide.Hide();
         }
 
         private void OpenGraph()
@@ -385,6 +409,7 @@ namespace RetroBar.Controls
 
         private void RamDisplay_OnUnloaded(object sender, RoutedEventArgs e)
         {
+            HoverPopups.StartMenuClosed -= OnStartMenuClosed;
             Settings.Instance.PropertyChanged -= Settings_PropertyChanged;
             Stop();
         }

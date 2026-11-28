@@ -377,11 +377,22 @@ namespace RetroBar.Utilities
                     return;
                 }
 
-                var manager = (IApplicationActivationManager)new ApplicationActivationManager();
-                manager.ActivateApplication(item.AppId, item.ActivationType.Equals("foreground", StringComparison.OrdinalIgnoreCase) ? item.Launch : "", 0, out _);
+                try
+                {
+                    var manager = (IApplicationActivationManager)new ApplicationActivationManager();
+                    manager.ActivateApplication(item.AppId, item.ActivationType.Equals("foreground", StringComparison.OrdinalIgnoreCase) ? item.Launch : "", 0, out _);
+                }
+                catch (Exception e) when (e is COMException or ArgumentException or InvalidCastException)
+                {
+                    // The activation manager is for packaged apps: an ordinary program's toast (Discord's, whose id is not a package's) is refused
+                    // with "value does not fall within the expected range". The shell opens whatever has an id in the apps folder.
+                    ShellLogger.Debug("NotificationHistory: activating " + item.AppId + " by the activation manager failed (" + e.Message + "), by the shell");
+                    Process.Start(new ProcessStartInfo("explorer.exe", "shell:AppsFolder\\" + item.AppId) { UseShellExecute = true });
+                }
             }
-            catch (Exception e) when (e is COMException or InvalidCastException or System.ComponentModel.Win32Exception or InvalidOperationException)
+            catch (Exception e)
             {
+                // Whatever fails, it is a click on a notification: it must not take the taskbar down with it.
                 ShellLogger.Debug("NotificationHistory: activating " + item.AppId + " failed: " + e.Message);
             }
         }

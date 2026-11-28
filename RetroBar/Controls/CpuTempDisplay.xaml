@@ -43,7 +43,7 @@
                             Margin="3,0,2,2"
                             VerticalAlignment="Center"
                             Visibility="Collapsed"
-                            utilities:MonitorOffset.Tag="WidgetSparkline" />
+                            utilities:MonitorOffset.Tag="CpuSparkline" />
     </StackPanel>
     <!-- The graph of the temperature of the last five minutes: opens and closes as the weather's forecast does (the same frame, the same
          slide; see CpuTempDisplay.xaml.cs). -->
@@ -61,11 +61,11 @@
               RenderOptions.ClearTypeHint="Enabled">
             <Grid x:Name="GraphSlideHost">
                 <controls:PopupShadow />
-                <ContentControl x:Name="GraphContent" Margin="6" Tag="WidgetPopup"
+                <ContentControl x:Name="GraphContent" Margin="10" Tag="WidgetPopup"
                                 Style="{DynamicResource TaskButtonThumbnail}"
                                 MouseEnter="GraphPopup_OnMouseEnter"
                                 MouseLeave="GraphPopup_OnMouseLeave">
-                    <StackPanel Margin="5.4,5.8,5.4,5.8"
+                    <StackPanel Margin="5.4,2.8,5.4,5.8"
                                 Width="250"
                                 Effect="{DynamicResource PopupContentShadow}">
                         <!-- The temperature and the name of the processor, one line: 49° · AMD Ryzen 7 5800X -->

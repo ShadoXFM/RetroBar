@@ -60,7 +60,9 @@ A tag that is chosen by a state has variants: `Playing` (media is playing), `NoC
 
 | Tag | Declared in | State variants |
 |---|---|---|
-| `Clock` | `Themes/System.xaml` |  |
+| `Clock` | `Themes/System.xaml`, `Themes/Windows XFM Aero.xaml` |  |
+| `ClockFrame` | `Themes/Windows XFM Aero.xaml` |  |
+| `CpuSparkline` | `Controls/CpuTempDisplay.xaml` |  |
 | `CpuTemp` | `Controls/CpuTempDisplay.xaml` |  |
 | `CpuTempChip` | `Controls/CpuTempDisplay.xaml` |  |
 | `HoverFill` | `Themes/System.xaml` |  |
@@ -76,6 +78,7 @@ A tag that is chosen by a state has variants: `Playing` (media is playing), `NoC
 | `MediaGlyphPlay` | `Controls/MediaPlayer.xaml.cs` |  |
 | `MediaGlyphPlayPause` | `Controls/MediaPlayer.xaml.cs` |  |
 | `MediaGlyphPrevious` | `Controls/MediaPlayer.xaml.cs` |  |
+| `MediaPlayerGroup` | `Taskbar.xaml` |  |
 | `MediaSeekAlbumArt` | `Controls/MediaPlayer.xaml` |  |
 | `MediaSeekArtistText` | `Controls/MediaPlayer.xaml` |  |
 | `MediaSeekButtonNext` | `Controls/MediaPlayer.xaml` |  |
@@ -93,12 +96,18 @@ A tag that is chosen by a state has variants: `Playing` (media is playing), `NoC
 | `MediaTrackText` | `Controls/MediaPlayer.Marquee.cs`, `Controls/MediaPlayer.xaml` |  |
 | `MediaTrackTextMax` | `Controls/MediaPlayer.Marquee.cs` |  |
 | `MediaTransportButtonsArea` | `Controls/MediaPlayer.xaml` |  |
+| `NetworkIcon` | `Controls/NetworkDisplay.xaml` |  |
+| `NetworkNumber` | `Controls/NetworkDisplay.xaml` |  |
+| `NetworkSparkline` | `Controls/NetworkDisplay.xaml` |  |
+| `NetworkText` | `Controls/NetworkDisplay.xaml` |  |
 | `PreviewCloseButton` | `Controls/TaskButton.xaml` |  |
 | `PreviewTitleIcon` | `Controls/TaskButton.JumpList.cs`, `Controls/TaskButton.xaml`, `Controls/TaskButton.xaml.cs`, `Controls/TaskList.Pinned.cs` |  |
 | `PreviewTitleRow` | `Controls/TaskButton.xaml` |  |
 | `PreviewTitleText` | `Controls/TaskButton.xaml` |  |
 | `QuickLaunchToolbar` | `Taskbar.xaml` |  |
-| `RamChip` | `Controls/RamDisplay.xaml` |  |
+| `RamChip` | `Controls/RamDisplay.xaml` | `RamChipNoCpuTemp` |
+| `RamChipNoCpuTemp` | `Controls/RamDisplay.xaml` |  |
+| `RamSparkline` | `Controls/RamDisplay.xaml` |  |
 | `RamText` | `Controls/RamDisplay.xaml` |  |
 | `StartButtonBox` | `Controls/StartButton.xaml` |  |
 | `StartIcon` | `Controls/StartButton.xaml` |  |
@@ -106,6 +115,7 @@ A tag that is chosen by a state has variants: `Playing` (media is playing), `NoC
 | `TaskBadgeBar` | `Controls/TaskButton.IconOnly.cs` |  |
 | `TaskButton` | `Controls/TaskButton.xaml.cs` | `TaskButtonActive` |
 | `TaskButtonActive` | `Controls/TaskButton.xaml.cs` |  |
+| `TaskFrame` | `Themes/Windows XFM Aero.xaml` |  |
 | `TaskIcon` | `Controls/TaskButton.xaml.cs`, `Utilities/MonitorOffset.cs` | `TaskIconActive` |
 | `TaskIconActive` | `Controls/TaskButton.xaml.cs` |  |
 | `TaskIconBar` | `Controls/TaskButton.IconOnly.cs`, `Controls/ToolbarButton.xaml.cs` |  |
@@ -124,7 +134,7 @@ A tag that is chosen by a state has variants: `Playing` (media is playing), `NoC
 | `TrayNotifyIconsEnd` | `Controls/NotifyIconList.xaml` |  |
 | `TrayNotifyList` | `Taskbar.xaml` | `TrayNotifyListAlone` |
 | `TrayNotifyListAlone` | `Taskbar.xaml` |  |
-| `TrayToggleButton` | `Themes/System.xaml`, `Themes/Windows XFM.xaml` | `TrayToggleButtonPlaying` |
+| `TrayToggleButton` | `Themes/System.xaml`, `Themes/Windows XFM Aero.xaml`, `Themes/Windows XFM.xaml` | `TrayToggleButtonPlaying` |
 | `TrayToggleButtonArrow` | `Themes/Windows XFM.xaml` |  |
 | `TrayToggleButtonBottom` | `Themes/Windows XFM.xaml` |  |
 | `TrayToggleButtonInner` | `Themes/System.xaml` |  |
@@ -137,15 +147,15 @@ A tag that is chosen by a state has variants: `Playing` (media is playing), `NoC
 | `TrayToggleHoverFill` | `Themes/System.xaml`, `Themes/Windows XFM.xaml` |  |
 | `VuMeterContainer` | `Controls/MediaPlayer.xaml.cs` |  |
 | `VuMeterContainerNoArt` | `Controls/MediaPlayer.xaml.cs` |  |
-| `WeatherDescription` | `Controls/WeatherDisplay.xaml` |  |
+| `WeatherDescription` | `Controls/WeatherDisplay.xaml` | `WeatherDescriptionNoCpuTemp` |
+| `WeatherDescriptionNoCpuTemp` | `Controls/WeatherDisplay.xaml` |  |
 | `WeatherGroup` | `Taskbar.xaml` | `WeatherGroupPlaying` |
 | `WeatherGroupBar` | `Taskbar.Layout.cs` |  |
 | `WeatherGroupPlaying` | `Taskbar.xaml` |  |
-| `WeatherIcon` | `Controls/WeatherDisplay.xaml` | `WeatherIconNoCpuTemp` |
+| `WeatherIcon` | `Controls/WeatherDisplay.xaml`, `Controls/WeatherDisplay.xaml.cs` | `WeatherIconNoCpuTemp` |
 | `WeatherIconNoCpuTemp` | `Controls/WeatherDisplay.xaml` |  |
 | `WeatherPanel` | `Controls/WeatherDisplay.xaml` |  |
 | `WeatherTaskGap` | `Taskbar.xaml` | `WeatherTaskGapNoCpuTemp` |
 | `WeatherTaskGapNoCpuTemp` | `Taskbar.xaml` |  |
 | `WeatherTemp` | `Controls/WeatherDisplay.xaml` | `WeatherTempNoCpuTemp` |
 | `WeatherTempNoCpuTemp` | `Controls/WeatherDisplay.xaml` |  |
-| `WidgetSparkline` | `Controls/CpuTempDisplay.xaml`, `Controls/RamDisplay.xaml` |  |

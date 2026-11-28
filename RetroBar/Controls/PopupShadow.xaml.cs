@@ -78,6 +78,34 @@ namespace RetroBar.Controls
             set => SetValue(AllSidesProperty, value);
         }
 
+        /// <summary>
+        /// The popup is docked to the edge of the screen (the sidebar): its frame goes out past its window on three sides, and the shadow is cast on
+        /// the left only, as far as the room the window has there.
+        /// </summary>
+        public static readonly DependencyProperty DockedProperty = DependencyProperty.Register(
+            nameof(Docked), typeof(bool), typeof(PopupShadow),
+            new PropertyMetadata(false, (d, e) => ((PopupShadow)d).Apply()));
+
+        public bool Docked
+        {
+            get => (bool)GetValue(DockedProperty);
+            set => SetValue(DockedProperty, value);
+        }
+
+        /// <summary>
+        /// No shadow is drawn: the control is only what the system's blur is put behind the frame by. For a popup whose frame is as high as the screen
+        /// (the sidebar), whose blurred shadow took ~70 ms to draw in software, with the window blank while it was.
+        /// </summary>
+        public static readonly DependencyProperty BlurOnlyProperty = DependencyProperty.Register(
+            nameof(BlurOnly), typeof(bool), typeof(PopupShadow),
+            new PropertyMetadata(false, (d, e) => ((PopupShadow)d).Apply()));
+
+        public bool BlurOnly
+        {
+            get => (bool)GetValue(BlurOnlyProperty);
+            set => SetValue(BlurOnlyProperty, value);
+        }
+
         /// <summary>The shadow's opacity.</summary>
         public double Strength
         {
@@ -107,6 +135,38 @@ namespace RetroBar.Controls
         }
 
         private Rect _frameSeen;
+
+        /// <summary>Holds the blur at the frame as it is now, less this much (DIPs) at each side, until ReleaseBlur: for a frame that changes size
+        /// for a moment (see PopupBlur.Hold).</summary>
+        public void HoldBlur(double insetEachSide)
+        {
+            if (FrameRect() is Rect frame)
+            {
+                double inset = System.Math.Min(System.Math.Max(0, insetEachSide), frame.Width / 2 - 1);
+                PopupBlur.Hold(this, new Rect(frame.Left + inset, frame.Top, System.Math.Max(1, frame.Width - 2 * inset), frame.Height));
+                PopupBlur.Update(this, Room);
+            }
+        }
+
+        /// <summary>Takes the glass down to a region of one pixel (not off) until it is put back (see PopupBlur.Shrink).</summary>
+        public void ShrinkBlur(bool on)
+        {
+            PopupBlur.Shrink(this, on);
+            PopupBlur.Update(this, Room);
+        }
+
+        /// <summary>Keeps the blur on while the popup's content is not shown (see PopupBlur.Force).</summary>
+        public void KeepBlur(bool on)
+        {
+            PopupBlur.Force(this, on);
+            PopupBlur.Update(this, Room);
+        }
+
+        public void ReleaseBlur()
+        {
+            PopupBlur.Release(this);
+            PopupBlur.Update(this, Room);
+        }
 
         private void OnRendering(object sender, System.EventArgs e)
         {
@@ -140,7 +200,7 @@ namespace RetroBar.Controls
         private void Apply()
         {
             // (Called by the property callbacks while the constructor is still running, before the template exists.)
-            if (ShadowClip == null || ShadowShape == null)
+            if (ShadowClip == null || ShadowShape == null || ShadowShape3 == null)
             {
                 return;
             }
@@ -184,7 +244,7 @@ namespace RetroBar.Controls
                 effect.Opacity = System.Math.Min(1, Strength * boost);
                 // All round, it is not thrown as far down and to the right (so it reaches as much on the left and above).
                 effect.ShadowDepth = allSides ? 0 : 3;
-                effect.BlurRadius = System.Math.Min(TryFindResource("PopupShadowBlur") is double blur ? blur : 8, ReachLimit(room, allSides));
+                effect.BlurRadius = System.Math.Min(TryFindResource("PopupShadowBlur") is double blur ? blur : 8, ReachLimit(room, allSides, Docked) - SpreadBeyondTuck(allSides));
             }
 
             // The black rectangle that casts the shadow has the frame's rounded corners too (a square one showed as a black corner through the
@@ -203,7 +263,23 @@ namespace RetroBar.Controls
                 if (ShadowShape2.Effect is DropShadowEffect effect2)
                 {
                     effect2.Opacity = System.Math.Min(1, Strength * boost);
-                    effect2.BlurRadius = System.Math.Min((TryFindResource("PopupShadowBlur") is double blur2 ? blur2 : 8) * 1.6, ReachLimit(room, allSides));
+                    effect2.BlurRadius = System.Math.Min((TryFindResource("PopupShadowBlur") is double blur2 ? blur2 : 8) * 1.6, ReachLimit(room, allSides, Docked) - SpreadBeyondTuck(allSides));
+                }
+            }
+
+            // A third shadow, as the first, for a denser one.
+            bool third = allSides && TryFindResource("PopupShadowThird") is true;
+            ShadowShape3.Visibility = third ? Visibility.Visible : Visibility.Collapsed;
+            if (third)
+            {
+                ShadowShape3.Margin = ShadowShape.Margin;
+                // (Square corners, as the second one has: the shadow of a rounded rectangle is thinnest at its corners, and a square one is not as thin.)
+                ShadowShape3.CornerRadius = new CornerRadius(0);
+                if (ShadowShape3.Effect is DropShadowEffect effect3 && ShadowShape.Effect is DropShadowEffect first)
+                {
+                    effect3.Opacity = first.Opacity;
+                    effect3.BlurRadius = first.BlurRadius;
+                    effect3.ShadowDepth = first.ShadowDepth;
                 }
             }
 
@@ -226,6 +302,38 @@ namespace RetroBar.Controls
                 ClearValue(ClipProperty);
             }
 
+            // The patches of shadow at the corners (a theme asks for them with PopupShadowCorners): centred on the frame's own corners.
+            bool corners = allSides && !BlurOnly && TryFindResource("PopupShadowCorners") is true && ActualWidth > 0 && ActualHeight > 0;
+            CornerPatches.Visibility = corners ? Visibility.Visible : Visibility.Collapsed;
+            if (corners)
+            {
+                double half = CornerTL.Width / 2;
+                double left = room.Left - half, top = room.Top - half;
+                double right = ActualWidth - room.Right - half, bottom = ActualHeight - room.Bottom - half;
+                void Place(FrameworkElement patch, double x, double y)
+                {
+                    Canvas.SetLeft(patch, x);
+                    Canvas.SetTop(patch, y);
+                    patch.Opacity = System.Math.Min(1, Strength * boost) * 0.08;
+                }
+
+                Place(CornerTL, left, top);
+                Place(CornerTR, right, top);
+                Place(CornerBL, left, bottom);
+                Place(CornerBR, right, bottom);
+            }
+
+            if (BlurOnly)
+            {
+                ShadowShape.Visibility = Visibility.Collapsed;
+                ShadowShape2.Visibility = Visibility.Collapsed;
+                ShadowShape3.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                ShadowShape.Visibility = Visibility.Visible;
+            }
+
             PopupBlur.Update(this, Room);
         }
 
@@ -233,17 +341,23 @@ namespace RetroBar.Controls
         // the frame and its edge on the side that has the least, a little more than it as the rectangle that casts it is inside the frame by
         // a little. A popup at the edge of the screen has less room on that side (see PopupSlide.KeepFrameNearEdges); the shadow is the same
         // all round, so it is that much smaller everywhere. (The bottom is not counted: it is at the taskbar.)
-        private static double ReachLimit(Thickness room, bool allSides)
+        // How far past the frame the rectangle that casts the shadow reaches (PopupShadowSpread) is room the blur cannot have: the shadow reaches
+        // that much further, and was cut by the window's edge on the side with the least room (a band that did not fade, where the others do).
+        private double SpreadBeyondTuck(bool allSides) =>
+            allSides && TryFindResource("PopupShadowSpread") is double spread ? System.Math.Max(0, spread - 0.5) : 0;
+
+        private static double ReachLimit(Thickness room, bool allSides, bool docked)
         {
-            double least = allSides ? System.Math.Min(System.Math.Min(room.Left, room.Top), room.Right) : System.Math.Min(room.Right, room.Bottom);
+            double least = docked ? room.Left : allSides ? System.Math.Min(System.Math.Min(room.Left, room.Top), room.Right) : System.Math.Min(room.Right, room.Bottom);
             return System.Math.Max(3, least + 0.5);
         }
 
         private static double Snap(double dips, double scale) => System.Math.Round(dips * scale, MidpointRounding.AwayFromZero) / scale;
 
-        // The radius of the frame's corners in DIPs (what the frame image draws, 6 pixels: a little less than the theme's blur corner radius,
-        // which is for 6 DIPs).
-        private double FrameRadius() => TryFindResource("PopupBlurCornerRadius") is double r ? r * 0.8 : 0;
+        // The radius of the cut-out of the shadow, in DIPs: the frame image's corners are 8 device pixels in radius whatever the scale, and the cut-out is
+        // as round as they are and a pixel more. A squarer cut-out than the frame took the shadow from the pixels between its curve and the corner of the
+        // cut-out, a light dot at each corner over a light background.
+        private double FrameRadius() => TryFindResource("PopupBlurCornerRadius") is double ? 9.0 / System.Math.Max(0.5, System.Windows.Media.VisualTreeHelper.GetDpi(this).DpiScaleX) : 0;
 
         protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
         {

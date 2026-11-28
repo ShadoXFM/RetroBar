@@ -36,7 +36,7 @@ namespace RetroBar.Utilities
             {
                 _poller = new DispatcherTimer
                 {
-                    Interval = TimeSpan.FromMilliseconds(100)
+                    Interval = TimeSpan.FromMilliseconds(50)
                 };
 
                 _poller.Tick += poller_Tick;
@@ -84,10 +84,24 @@ namespace RetroBar.Utilities
 
             _isVisible = isVisible;
             IsStartMenuVisible = isVisible;
+            if (!isVisible)
+            {
+                // The pointer may be on a widget (a click on it closed the menu): WPF has no enter to give it, so the widgets are told.
+                var again = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+                again.Tick += (s, e) =>
+                {
+                    again.Stop();
+                    System.Windows.Input.Mouse.Synchronize();
+                    HoverPopups.RaiseStartMenuClosed();
+                };
+                again.Start();
+            }
+
             if (isVisible)
             {
-                // The widgets' popups do not stay over the Start menu (and do not open while it is there, see HoverPopups.Open).
-                HoverPopups.HideOpen();
+                // The widgets' popups do not stay over the Start menu (and do not open while it is there, see HoverPopups.Open): at once, a
+                // popup that slid away was over the menu as it came up.
+                HoverPopups.CloseForStartMenu();
             }
 
             StartMenuMonitorEventArgs args = new StartMenuMonitorEventArgs

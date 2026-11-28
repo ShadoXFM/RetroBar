@@ -154,6 +154,50 @@ namespace RetroBar.Utilities
         // The gate is on an element of the popup (its root); a popup with none has the blur as the theme asks.
         private static readonly ConditionalWeakTable<FrameworkElement, Func<bool>> Gates = new();
 
+        // A popup whose frame changes size for a few frames (the preview of a tab, when a window of it comes or goes) can have the blur held at a
+        // rectangle (in the popup control's own space) instead of following the frame: the system's blur is made again at each size it is asked
+        // for, which took longer than a frame, and the motion stood still now and then.
+        private sealed class HeldFrame
+        {
+            public Rect Rect;
+        }
+
+        private static readonly ConditionalWeakTable<FrameworkElement, HeldFrame> HeldFrames = new();
+
+        public static void Hold(FrameworkElement element, Rect frame)
+        {
+            HeldFrames.Remove(element);
+            HeldFrames.Add(element, new HeldFrame { Rect = frame });
+        }
+
+        public static void Release(FrameworkElement element) => HeldFrames.Remove(element);
+
+        // A popup whose content is hidden for a moment (a preview, while a window of its own draws its motion) can have the blur kept on, which is
+        // off below DirectMinOpacity.
+        private static readonly ConditionalWeakTable<FrameworkElement, object> ForcedOn = new();
+
+        // A popup whose glass is to be out of the way for a moment, without being turned off: turned on again, the system first draws it over the
+        // whole window for a few frames (a bright halo round the frame). The region is one pixel instead, and is the frame's again when it ends.
+        private static readonly ConditionalWeakTable<FrameworkElement, object> Shrunk = new();
+
+        public static void Shrink(FrameworkElement element, bool on)
+        {
+            Shrunk.Remove(element);
+            if (on)
+            {
+                Shrunk.Add(element, new object());
+            }
+        }
+
+        public static void Force(FrameworkElement element, bool on)
+        {
+            ForcedOn.Remove(element);
+            if (on)
+            {
+                ForcedOn.Add(element, new object());
+            }
+        }
+
         public static void SetGate(FrameworkElement root, Func<bool> gate)
         {
             Gates.Remove(root);
@@ -244,10 +288,13 @@ namespace RetroBar.Utilities
                 return;
             }
 
-            // The corners of the frame's image are 4 device pixels in radius whatever the scale (it is drawn pixel for pixel): the blur is cut to
-            // those, not to the radius in DIPs the old way's window was rounded by (6, which at 125% is 7.5 pixels: the blur showed round of
-            // the frame at each corner, and not alike, with the pixels of the region and of the image falling differently at each).
-            int diameter = 8;
+            // The corners of the frame's image (the visual style's own, see the frame images in the theme) are 8 device pixels in radius whatever the
+            // scale (it is drawn pixel for pixel): the blur is cut to those, not to the radius in DIPs the old way's window was rounded by (which at
+            // 125% is not whole pixels: the blur showed round of the frame at each corner, and not alike, with the pixels of the region and of the
+            // image falling differently at each). A smaller cut than the frame's corner leaves the blur in the gap outside it, as a light arc.
+            // (A little more than the frame's own 16: the region has no smoothing, and a pixel of it that the smoothed edge of the outline only half covers
+            // showed the blur outside the dark line, as a bright dot at each corner.)
+            int diameter = 19;
             var key = (l, t, r, b, diameter);
             if (DirectApplied.TryGetValue(popup, out var applied) && applied == key)
             {
@@ -427,13 +474,26 @@ namespace RetroBar.Utilities
                     frameBottomRight = element.PointToScreen(byRoom.BottomRight);
                 }
 
+                if (HeldFrames.TryGetValue(element, out HeldFrame held))
+                {
+                    frameTopLeft = element.PointToScreen(held.Rect.TopLeft);
+                    frameBottomRight = element.PointToScreen(held.Rect.BottomRight);
+                }
+
+                if (direct && Shrunk.TryGetValue(element, out _))
+                {
+                    ApplyDirect(popup, window, new Point(window.Left, window.Top), new Point(window.Left + 1, window.Top + 1), 0, toDevice.M11, true);
+                    Hide(element);
+                    return;
+                }
+
                 if (direct)
                 {
                     // The system draws the blur in the popup's own window, in the shape of the frame (a slide over the taskbar cuts it with the
                     // window's region, as it cuts the popup); the blur window of the old way is not wanted.
                     ApplyDirect(popup, window, frameTopLeft, frameBottomRight,
                         element.TryFindResource("PopupBlurCornerRadius") is double cornerRadius ? cornerRadius : 0, toDevice.M11,
-                        EffectiveOpacity(element) >= DirectMinOpacity);
+                        EffectiveOpacity(element) >= DirectMinOpacity || ForcedOn.TryGetValue(element, out _));
                     Hide(element);
                     return;
                 }
