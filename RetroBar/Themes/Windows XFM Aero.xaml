@@ -16,11 +16,15 @@
     <system:Boolean x:Key="PopupShadowOutsideOnly">True</system:Boolean>
     <!-- The popups' shadow falls all round them (it is what sets the glass frames off) and is stronger. -->
     <system:Boolean x:Key="PopupShadowAllSides">True</system:Boolean>
-    <system:Double x:Key="PopupShadowBoost">1.4</system:Double>
+    <system:Double x:Key="PopupShadowBoost">0.9</system:Double>
     <!-- A stronger and bigger shadow: a second one under the first, wider, and both spread 10 instead of 8. The rectangle that casts them reaches
          only half a DIP past the frame (3 left a thick black line round it). -->
     <system:Double x:Key="PopupShadowSpread">0.5</system:Double>
-    <system:Double x:Key="PopupShadowBlur">10</system:Double>
+    <!-- A third shadow under the other two, for a denser one (the rectangle that casts them must not reach out past the frame: its solid black showed as a dark ring). -->
+    <system:Boolean x:Key="PopupShadowThird">True</system:Boolean>
+    <!-- Soft patches of shadow at the popups' corners, where the shadow of a rectangle is thin. -->
+    <system:Boolean x:Key="PopupShadowCorners">True</system:Boolean>
+    <system:Double x:Key="PopupShadowBlur">14</system:Double>
     <system:Boolean x:Key="PopupShadowSecond">True</system:Boolean>
     <system:Boolean x:Key="PopupShadowKeepRoom">True</system:Boolean>
     <!-- A tab's frame is as tall as the bar's room for it: only a frame measured as tall is taken as the size of the tabs (see TaskList.PlausibleTabHeight). -->
@@ -31,7 +35,7 @@
     <system:Boolean x:Key="MediaLyricsShadow">True</system:Boolean>
     <system:Double x:Key="MediaLyricsShadowOpacity">0.4</system:Double>
     <!-- The corners of the popups' frames (DIPs): the blur behind them is cut to the same. -->
-    <system:Double x:Key="PopupBlurCornerRadius">6</system:Double>
+    <system:Double x:Key="PopupBlurCornerRadius">6.4</system:Double>
     <Thickness x:Key="TaskButtonMargin" Right="1" />
     <FontWeight x:Key="SetTimeMenuItemWeight">Normal</FontWeight>
 
@@ -84,9 +88,9 @@
     <!-- A soft dark glow behind the text, the icons and the lines of the popups (the widgets', the previews', the media popup's): they are drawn
          over glass, which is as light as what is behind it. One effect on a whole block of them, not one on each. -->
     <DropShadowEffect x:Key="PopupContentShadow"
-                      BlurRadius="3.5"
+                      BlurRadius="5"
                       ShadowDepth="0"
-                      Opacity="0.92"
+                      Opacity="1"
                       Color="Black" />
     <SolidColorBrush x:Key="TaskbarWindowBackground" Color="Transparent" />
     <SolidColorBrush x:Key="TaskbarTopBorder" Color="#e5474747" />
@@ -1127,6 +1131,14 @@
          calendar): four states one over the other (normal, hot, pressed, disabled), 38x24 each. -->
     <BitmapImage x:Key="Win7GlassButtonImage"
                  UriSource="../Resources/win7-glassbutton.png" />
+    <!-- The thumb of the visual style's trackbar (the sliders of the quick settings): five states one over the other (normal, hot, pressed,
+         focused, disabled), 11x19 at 100%, 15x24 at 125%, 17x29 at 150%. -->
+    <BitmapImage x:Key="Win7TrackThumbImage"
+                 UriSource="../Resources/win7-trackthumb.png" />
+    <BitmapImage x:Key="Win7TrackThumb125Image"
+                 UriSource="../Resources/win7-trackthumb125.png" />
+    <BitmapImage x:Key="Win7TrackThumb150Image"
+                 UriSource="../Resources/win7-trackthumb150.png" />
     <!-- The same frame, darker and nearly opaque: the glass of the popups that have no blur under them (attached to the taskbar, the widgets'). -->
     <BitmapImage x:Key="MediaPopupAttachedImage"
                  UriSource="../Resources/popupframe-attached.png" />
@@ -1676,7 +1688,40 @@
 
     <ControlTemplate TargetType="{x:Type UserControl}"
                      x:Key="ClockTemplateKey">
-        <StackPanel Orientation="Vertical">
+        <!-- Under the pointer the clock has the glass a pinned tab that is not open has (the visual style's task button, state 8), as it has; and while its flyout is
+             open, the same one (a pinned tab that is not open has the picture's state 8 under the pointer): the frames reach past the text, which takes no more room for them (ClockFrame is their tag). -->
+        <Grid>
+        <!-- The clock's area to click: the height of the bar (a click at the very bottom of the screen, where the pointer stops, is on it; not past
+             its right side, where the Show desktop button is, which has the Aero Peek): it reaches past the clock's own box, which takes no room (Clock.xaml.cs has the same numbers). -->
+        <Border Background="Transparent" Margin="-3,-24,0,-24" />
+        <utilities:NineSlice x:Name="ClockHoverGlass"
+                             utilities:MonitorOffset.Tag="ClockFrame"
+                             Source="{StaticResource Win7TaskButtonImage}"
+                             Margin="-5,-4,-5,-4"
+                             Margins="3,3,3,3"
+                             StateCount="10"
+                             State="8"
+                             Opacity="0"
+                             IsHitTestVisible="False" />
+        <utilities:NineSlice x:Name="ClockPressedGlass"
+                             utilities:MonitorOffset.Tag="ClockFrame"
+                             Source="{StaticResource Win7TaskButtonImage}"
+                             Margin="-5,-4,-5,-4"
+                             Margins="3,3,3,3"
+                             StateCount="10"
+                             State="8"
+                             Visibility="Collapsed"
+                             IsHitTestVisible="False" />
+        <utilities:NineSlice x:Name="ClockDownGlass"
+                             utilities:MonitorOffset.Tag="ClockFrame"
+                             Source="{StaticResource Win7TaskButtonImage}"
+                             Margin="-5,-4,-5,-4"
+                             Margins="3,3,3,3"
+                             StateCount="10"
+                             State="9"
+                             Visibility="Collapsed"
+                             IsHitTestVisible="False" />
+        <StackPanel x:Name="ClockContent" Orientation="Vertical">
             <TextBlock Text="{Binding Path=Now, StringFormat=t, Mode=OneWay}"
                        Style="{DynamicResource Clock}"
                        Name="ClockText"
@@ -1693,7 +1738,28 @@
                        Visibility="Visible">
             </TextBlock>
         </StackPanel>
+        </Grid>
         <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Trigger.EnterActions>
+                    <BeginStoryboard>
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="ClockHoverGlass" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.1" />
+                        </Storyboard>
+                    </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                    <BeginStoryboard>
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="ClockHoverGlass" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.08" />
+                        </Storyboard>
+                    </BeginStoryboard>
+                </Trigger.ExitActions>
+            </Trigger>
+            <DataTrigger Binding="{Binding Path=Tag, RelativeSource={RelativeSource TemplatedParent}}" Value="FlyoutOpen">
+                <Setter TargetName="ClockPressedGlass" Property="Visibility" Value="Visible" />
+                <Setter TargetName="ClockHoverGlass" Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
             <MultiDataTrigger>
                 <MultiDataTrigger.Conditions>
                     <Condition Binding="{Binding Path=Orientation, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type Window}}}"
@@ -1802,7 +1868,7 @@
                                                 Source="{StaticResource Win7TaskButtonImage}"
                                                 Margins="3,3,3,3"
                                                 StateCount="10"
-                                                State="2"
+                                                State="9"
                                                 Visibility="Collapsed" />
                             <Border x:Name="ButtonRightBottomBorder">
                                 <ContentPresenter Margin="4,6,4,6"
@@ -1849,9 +1915,12 @@
                                  Value="True">
                             <Setter Property="Foreground"
                                     Value="{DynamicResource ButtonPressedForeground}" />
-                            <!-- (Pressed, the pin keeps the glass it has under the pointer, with the light at its bottom, and keeps it while the
+                            <!-- (Pressed, the pin has the picture's pressed glass over the one it has under the pointer, and keeps it while the
                                  program starts and the pointer is still on the button; its icon moves a pixel right and down, which ToolbarButton
                                  does.) -->
+                            <Setter TargetName="PressedGlass"
+                                    Property="Visibility"
+                                    Value="Visible" />
                             <Setter TargetName="Content"
                                     Property="Margin"
                                     Value="4,6,4,6" />

@@ -24,11 +24,18 @@ namespace RetroBar.Utilities
         /// <summary>Opens the popup of a slide (show does it: places it and calls Show), after the one that is open has slid away.</summary>
         public static void Open(PopupSlide slide, Action show)
         {
-            // Not while the Start menu is open: they are not over it.
-            if (StartMenuMonitor.IsStartMenuVisible)
+            // Not while the Start menu is open, or opening: they are not over it.
+            if (StartMenuMonitor.IsStartMenuVisible || Environment.TickCount64 < _startMenuOpeningUntil)
             {
+                // The pointer rests on a widget while the menu is up (a click on the widget closes it): the popup opens when the menu has gone,
+                // if the pointer is still there (show checks), and not only when the pointer leaves and comes back.
+                _blocked = (slide, show);
+                _blockedSince = Environment.TickCount64;
+                RetryBlocked();
                 return;
             }
+
+            _blocked = null;
 
             if (Known.Add(slide))
             {
@@ -49,14 +56,83 @@ namespace RetroBar.Utilities
             show();
         }
 
-        /// <summary>Slides away the popup that is open, if any, and forgets the one that was waiting to open.</summary>
-        public static void HideOpen()
+        /// <summary>The Start menu has gone. A widget with the pointer on it opens its popup again: no enter came while the menu was up (and the pointer
+        /// has not moved off the widget and back), so the widget would wait for one.</summary>
+        public static event Action StartMenuClosed;
+
+        public static void RaiseStartMenuClosed() => StartMenuClosed?.Invoke();
+
+        private static long _startMenuOpeningUntil;
+
+        private static (PopupSlide Slide, Action Show)? _blocked;
+        private static long _blockedSince;
+        private static System.Windows.Threading.DispatcherTimer _retry;
+
+        private static void RetryBlocked()
+        {
+            if (_retry == null)
+            {
+                _retry = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+                _retry.Tick += (s, e) =>
+                {
+                    if (_blocked is not { } blocked || Environment.TickCount64 - _blockedSince > 20000)
+                    {
+                        _blocked = null;
+                        _retry.Stop();
+                        return;
+                    }
+
+                    if (StartMenuMonitor.IsStartMenuVisible || Environment.TickCount64 < _startMenuOpeningUntil)
+                    {
+                        return;
+                    }
+
+                    _retry.Stop();
+                    _blocked = null;
+                    Open(blocked.Slide, blocked.Show);
+                };
+            }
+
+            if (!_retry.IsEnabled)
+            {
+                _retry.Start();
+            }
+        }
+
+        /// <summary>The Start menu is about to open (a click on its button, or the key): no popup of these opens for a moment, and the one that is open
+        /// goes at once - one that slides away was over the menu as it came up.</summary>
+        public static void StartMenuIsOpening()
+        {
+            _startMenuOpeningUntil = Environment.TickCount64 + 1500;
+            CloseForStartMenu();
+        }
+
+        /// <summary>Closes the popup that is open, at once, and forgets the one that was waiting to open.</summary>
+        public static void CloseForStartMenu()
         {
             _waiting = null;
             _waitingFor = null;
             if (_open != null && _open.IsOpen)
             {
-                _open.Hide();
+                _open.CloseNow();
+            }
+        }
+
+        /// <summary>Slides away the popup that is open, if any, and forgets the one that was waiting to open.</summary>
+        public static void HideOpen(bool quickly = false)
+        {
+            _waiting = null;
+            _waitingFor = null;
+            if (_open != null && _open.IsOpen)
+            {
+                if (quickly)
+                {
+                    _open.Hide(PopupSlide.QuickHideTime);
+                }
+                else
+                {
+                    _open.Hide();
+                }
             }
         }
 

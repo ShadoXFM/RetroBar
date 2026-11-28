@@ -50,6 +50,8 @@ namespace RetroBar.Controls
 
         private void WeatherDisplay_Loaded(object sender, System.Windows.RoutedEventArgs e)
         {
+            HoverPopups.StartMenuClosed -= OnStartMenuClosed;
+            HoverPopups.StartMenuClosed += OnStartMenuClosed;
             if (_viewModel != null)
             {
                 return;
@@ -285,6 +287,15 @@ namespace RetroBar.Controls
             return timer;
         }
 
+        // The Start menu has gone with the pointer on this widget: it opens its popup as if the pointer had just come on it.
+        private void OnStartMenuClosed()
+        {
+            if (IsVisible && IsMouseOver)
+            {
+                WeatherPanel_OnMouseEnter(this, null);
+            }
+        }
+
         private void WeatherPanel_OnMouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
         {
             _forecastCloseTimer?.Stop();
@@ -327,9 +338,22 @@ namespace RetroBar.Controls
         {
             _forecastOpenTimer?.Stop();
 
-            _forecastCloseTimer ??= MakeTimer(ForecastCloseDelay, HideForecast);
+            _forecastCloseTimer ??= MakeTimer(ForecastCloseDelay, CloseForecastUnlessPointerIsOver);
             _forecastCloseTimer.Stop();
             _forecastCloseTimer.Start();
+        }
+
+        // The pointer is in the popup's window outside what is drawn (the room of its shadow), or on the widget again: it stays, and is asked
+        // again after the same delay.
+        private void CloseForecastUnlessPointerIsOver()
+        {
+            if (IsMouseOver || _slide.PointerOverWindow())
+            {
+                _forecastCloseTimer.Start();
+                return;
+            }
+
+            HideForecast();
         }
 
         private void OpenForecast()
@@ -366,6 +390,7 @@ namespace RetroBar.Controls
         {
             // (No blur window under the widgets' popups: their glass is the darker tint.)
             PopupBlur.SetGate(ForecastFrame, () => false);
+
             _slide = new PopupSlide(ForecastPopup, ForecastFrame, ForecastSlideHost,
                 () => Settings.Instance.Edge switch
                 {
@@ -420,7 +445,7 @@ namespace RetroBar.Controls
         private void HideForecast() => _slide.Hide();
 
         // The margin (DIPs) the forecast frame has all round for its shadow - see WeatherDisplay.xaml.
-        private const double ShadowRoom = 6;
+        private const double ShadowRoom = 10;
 
         // The frame's style (TaskButtonThumbnail) has a margin of its own inside that: the bevel's edge is this much further in.
         private const double FrameStyleMargin = 2.4;
@@ -458,6 +483,7 @@ namespace RetroBar.Controls
 
         private void WeatherDisplay_Unloaded(object sender, System.Windows.RoutedEventArgs e)
         {
+            HoverPopups.StartMenuClosed -= OnStartMenuClosed;
             _forecastOpenTimer?.Stop();
             _forecastCloseTimer?.Stop();
             ClearForecastAnimations();

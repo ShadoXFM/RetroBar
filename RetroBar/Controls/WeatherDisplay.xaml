@@ -45,7 +45,7 @@
                        Text="{Binding WeatherDescription}"
                        Style="{DynamicResource WeatherTempStyle}"
                        Foreground="{DynamicResource ClockForeground}"
-                       utilities:MonitorOffset.Tag="WeatherDescription" />
+                       utilities:MonitorOffset.Tag="{Binding Path=IsCpuTempShown, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type Window}}, Converter={StaticResource cpuTempShownToMonitorTagConverter}, ConverterParameter=WeatherDescription}" />
         </StackPanel>
     </StackPanel>
     <!-- The forecast: opens when the pointer rests on the widget and closes shortly after it leaves both
@@ -66,7 +66,7 @@
                  rest, not of it and the distance it has slid. -->
             <Grid x:Name="ForecastSlideHost">
             <controls:PopupShadow />
-            <ContentControl x:Name="ForecastContent" Margin="6" Tag="WidgetPopup"
+            <ContentControl x:Name="ForecastContent" Margin="10" Tag="WidgetPopup"
                             Style="{DynamicResource TaskButtonThumbnail}"
                             MouseEnter="ForecastPopup_OnMouseEnter"
                             MouseLeave="ForecastPopup_OnMouseLeave">

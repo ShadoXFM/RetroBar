@@ -274,4 +274,26 @@
     <s:String x:Key="clock_flyout_no_notifications">Aucune nouvelle notification</s:String>
     <s:String x:Key="clock_flyout_more">autres</s:String>
     <s:String x:Key="clock_flyout_show_less">Réduire</s:String>
+    <s:String x:Key="show_network">Afficher le débit _réseau</s:String>
+    <s:String x:Key="network_connected_to">Actuellement connecté à :</s:String>
+    <s:String x:Key="network_current_values">Valeurs de bande passante actuelles</s:String>
+    <s:String x:Key="network_upload_bandwidth">Débit d'envoi :</s:String>
+    <s:String x:Key="network_download_bandwidth">Débit de réception :</s:String>
+    <s:String x:Key="network_total_values">Valeurs de bande passante totales</s:String>
+    <s:String x:Key="network_packets_sent">Paquets envoyés :</s:String>
+    <s:String x:Key="network_packets_received">Paquets reçus :</s:String>
+    <s:String x:Key="network_bytes_sent">Octets envoyés :</s:String>
+    <s:String x:Key="network_bytes_received">Octets reçus :</s:String>
+    <s:String x:Key="network_graph_interval">Intervalle du graphique ({0} minute)</s:String>
+    <s:String x:Key="network_download_speed">Vitesse de réception</s:String>
+    <s:String x:Key="network_upload_speed">Vitesse d'envoi</s:String>
+    <s:String x:Key="network_open_connections">Ouvrir les connexions réseau</s:String>
+    <s:String x:Key="quick_settings_wifi">Wi-Fi</s:String>
+    <s:String x:Key="quick_settings_bluetooth">Bluetooth</s:String>
+    <s:String x:Key="quick_settings_airplane">Mode avion</s:String>
+    <s:String x:Key="quick_settings_network_settings">Paramètres réseau et Internet</s:String>
+    <s:String x:Key="quick_settings_bluetooth_settings">Paramètres Bluetooth</s:String>
+    <s:String x:Key="quick_settings_sound_settings">Paramètres du son</s:String>
+    <s:String x:Key="quick_settings_searching">Recherche…</s:String>
+    <s:String x:Key="quick_settings_none">Aucun élément</s:String>
 </ResourceDictionary>

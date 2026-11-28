@@ -218,8 +218,8 @@ namespace RetroBar.Controls
             grid.Children.Add(close);
 
             // Under the pointer the row has the glass of the visual style (the same as the calendar's days), under its text.
-            var face = new NineSlice { Margins = new Thickness(4, 4, 4, 4), StateCount = 4, State = 1, Visibility = Visibility.Collapsed, Opacity = 0.55 };
-            face.SetResourceReference(NineSlice.SourceProperty, "Win7GlassButtonImage");
+            var face = new NineSlice { Margins = new Thickness(4, 4, 4, 4), StateCount = 6, State = 1, Visibility = Visibility.Collapsed, Opacity = 0.55 };
+            face.SetResourceReference(NineSlice.SourceProperty, "Win7PushButtonImage");
             grid.Margin = new Thickness(5, 4, 3, 4);
             var row = new Grid { Margin = new Thickness(0, 1, 0, 1), Background = Brushes.Transparent, Children = { face, grid } };
             // (the rows do not light up while the panel moves under a pointer that does not: see LockHover)

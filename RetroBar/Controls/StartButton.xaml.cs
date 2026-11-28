@@ -581,6 +581,8 @@ namespace RetroBar.Controls
                 Host?.SetTrayHost();
             }
 
+            // The widgets' popups are gone before the menu comes up (see HoverPopups.StartMenuIsOpening).
+            HoverPopups.StartMenuIsOpening();
             // The orb is above the menu from the first moment of its slide, not from when the menu is seen to be open.
             RaiseFloatingStartAboveMenu();
             Host?.SetStartMenuOpen(true);

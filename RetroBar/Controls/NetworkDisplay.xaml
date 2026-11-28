@@ -1,0 +1,179 @@
+<UserControl x:Class="RetroBar.Controls.NetworkDisplay"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:utilities="clr-namespace:RetroBar.Utilities"
+             xmlns:controls="clr-namespace:RetroBar.Controls"
+             Loaded="NetworkDisplay_OnLoaded"
+             Unloaded="NetworkDisplay_OnUnloaded"
+             Visibility="Collapsed">
+    <Grid MouseEnter="NetworkPanel_OnMouseEnter" MouseLeave="NetworkPanel_OnMouseLeave">
+        <!-- The pointer's area: the widget's own width and a little more at each side, and the bar's height (see RamDisplay). -->
+        <Border Background="Transparent" Margin="-3,-24" />
+    <!-- Transparent background so the whole widget takes the pointer that opens the details. -->
+    <StackPanel x:Name="NetworkPanel"
+                Orientation="Horizontal"
+                VerticalAlignment="Center"
+                HorizontalAlignment="Center"
+                Margin="4,0"
+                Background="Transparent">
+        <!-- The signal, as four bars (a cable shows them all lit), then the speed of what comes in. -->
+        <controls:SignalBars x:Name="BarIcon"
+                             Width="11"
+                             Height="10"
+                             Margin="0,0,4,2"
+                             VerticalAlignment="Center"
+                             BarWidth="2"
+                             BarGap="1"
+                             Foreground="{DynamicResource ClockForeground}"
+                             utilities:MonitorOffset.Tag="NetworkIcon" />
+        <!-- The number is as wide each time (three digits and a comma below 100, and the digits have one width), in a box that wide at the
+             left: it and the unit and what is after it do not move when it changes (above 100 it is a digit and a comma shorter). -->
+        <StackPanel Orientation="Horizontal"
+                    utilities:MonitorOffset.Tag="NetworkText">
+            <TextBlock x:Name="SpeedText"
+                       MinWidth="19"
+                       Style="{DynamicResource CpuTempStyle}"
+                       Foreground="{DynamicResource ClockForeground}"
+                       utilities:MonitorOffset.Tag="NetworkNumber" />
+            <TextBlock x:Name="SpeedUnit"
+                       Margin="1.6,0,0,0"
+                       Style="{DynamicResource CpuTempStyle}"
+                       Foreground="{DynamicResource ClockForeground}" />
+        </StackPanel>
+        <controls:Sparkline x:Name="NetworkGraphLine"
+                            Width="24"
+                            Height="10"
+                            Margin="3,0,2,2"
+                            VerticalAlignment="Center"
+                            Visibility="Collapsed"
+                            utilities:MonitorOffset.Tag="NetworkSparkline" />
+    </StackPanel>
+    <!-- The details of the connection: opens and closes as the weather's forecast does (the same frame, the same slide; see
+         NetworkDisplay.xaml.cs). -->
+    <Popup x:Name="GraphPopup"
+           StaysOpen="True"
+           AllowsTransparency="True"
+           PopupAnimation="None">
+        <Grid x:Name="GraphFrame"
+              ClipToBounds="True"
+              UseLayoutRounding="True"
+              SnapsToDevicePixels="True"
+              TextOptions.TextFormattingMode="Display"
+              RenderOptions.ClearTypeHint="Enabled">
+            <Grid x:Name="GraphSlideHost">
+                <controls:PopupShadow />
+                <ContentControl x:Name="GraphContent" Margin="10" Tag="WidgetPopup"
+                                Style="{DynamicResource TaskButtonThumbnail}"
+                                MouseEnter="GraphPopup_OnMouseEnter"
+                                MouseLeave="GraphPopup_OnMouseLeave">
+                    <StackPanel Margin="5.4,2.8,5.4,2"
+                                Width="272"
+                                Effect="{DynamicResource PopupContentShadow}">
+                        <TextBlock Text="{DynamicResource network_connected_to}"
+                                   Style="{DynamicResource GlobalFonts}"
+                                   Foreground="{DynamicResource ButtonForeground}"
+                                   FontFamily="{DynamicResource WidgetBoldFontFamily}"
+                                   FontWeight="{DynamicResource WidgetFontWeight}"
+                                   Margin="2,0,2,6" />
+                        <!-- The connection: its signal, its name and what its link can carry. -->
+                        <StackPanel Orientation="Horizontal" Margin="2,0,2,8">
+                            <controls:SignalBars x:Name="HeaderBars"
+                                                 Height="26"
+                                                 BarWidth="6"
+                                                 BarGap="2"
+                                                 Foreground="#5CB85C"
+                                                 Margin="0,2,0,0"
+                                                 VerticalAlignment="Center" />
+                            <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                                <TextBlock x:Name="AdapterName"
+                                           Style="{DynamicResource GlobalFonts}"
+                                           Foreground="{DynamicResource ButtonForeground}"
+                                           FontFamily="{DynamicResource WidgetBoldFontFamily}"
+                                           FontSize="13"
+                                           FontWeight="{DynamicResource WidgetFontWeight}" />
+                                <TextBlock x:Name="LinkSpeedText"
+                                           Style="{DynamicResource GlobalFonts}"
+                                           Foreground="{DynamicResource ButtonForeground}" />
+                            </StackPanel>
+                        </StackPanel>
+                        <utilities:MenuSeparatorLine Margin="0,0,0,3" />
+                        <TextBlock Text="{DynamicResource network_current_values}"
+                                   Style="{DynamicResource GlobalFonts}"
+                                   Foreground="{DynamicResource ButtonForeground}"
+                                   Opacity="0.75"
+                                   Margin="2,0,2,3" />
+                        <Grid Margin="2,1,2,1">
+                            <TextBlock Text="{DynamicResource network_upload_bandwidth}" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}" />
+                            <TextBlock x:Name="UploadValue" HorizontalAlignment="Right" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}"
+                                       FontFamily="{DynamicResource WidgetBoldFontFamily}" FontWeight="{DynamicResource WidgetFontWeight}" />
+                        </Grid>
+                        <Grid Margin="2,1,2,1">
+                            <TextBlock Text="{DynamicResource network_download_bandwidth}" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}" />
+                            <TextBlock x:Name="DownloadValue" HorizontalAlignment="Right" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}"
+                                       FontFamily="{DynamicResource WidgetBoldFontFamily}" FontWeight="{DynamicResource WidgetFontWeight}" />
+                        </Grid>
+                        <utilities:MenuSeparatorLine Margin="0,5,0,3" />
+                        <TextBlock Text="{DynamicResource network_total_values}"
+                                   Style="{DynamicResource GlobalFonts}"
+                                   Foreground="{DynamicResource ButtonForeground}"
+                                   Opacity="0.75"
+                                   Margin="2,0,2,3" />
+                        <Grid Margin="2,1,2,1">
+                            <TextBlock Text="{DynamicResource network_packets_sent}" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}" />
+                            <TextBlock x:Name="PacketsSentValue" HorizontalAlignment="Right" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}"
+                                       FontFamily="{DynamicResource WidgetBoldFontFamily}" FontWeight="{DynamicResource WidgetFontWeight}" />
+                        </Grid>
+                        <Grid Margin="2,1,2,1">
+                            <TextBlock Text="{DynamicResource network_packets_received}" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}" />
+                            <TextBlock x:Name="PacketsReceivedValue" HorizontalAlignment="Right" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}"
+                                       FontFamily="{DynamicResource WidgetBoldFontFamily}" FontWeight="{DynamicResource WidgetFontWeight}" />
+                        </Grid>
+                        <Grid Margin="2,1,2,1">
+                            <TextBlock Text="{DynamicResource network_bytes_sent}" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}" />
+                            <TextBlock x:Name="BytesSentValue" HorizontalAlignment="Right" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}"
+                                       FontFamily="{DynamicResource WidgetBoldFontFamily}" FontWeight="{DynamicResource WidgetFontWeight}" />
+                        </Grid>
+                        <Grid Margin="2,1,2,1">
+                            <TextBlock Text="{DynamicResource network_bytes_received}" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}" />
+                            <TextBlock x:Name="BytesReceivedValue" HorizontalAlignment="Right" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}"
+                                       FontFamily="{DynamicResource WidgetBoldFontFamily}" FontWeight="{DynamicResource WidgetFontWeight}" />
+                        </Grid>
+                        <utilities:MenuSeparatorLine Margin="0,5,0,3" />
+                        <TextBlock x:Name="GraphTitle"
+                                   Style="{DynamicResource GlobalFonts}"
+                                   Foreground="{DynamicResource ButtonForeground}"
+                                   Opacity="0.75"
+                                   Margin="2,0,2,4" />
+                        <controls:NetworkGraph x:Name="Graph"
+                                               Height="86"
+                                               Margin="2,0,2,0" />
+                        <!-- The legend: a square of each line's colour, and what it is. -->
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,7,0,0">
+                            <Rectangle Width="9" Height="9" Fill="#1E90FF" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <TextBlock Text="{DynamicResource network_download_speed}"
+                                       Style="{DynamicResource GlobalFonts}"
+                                       Foreground="{DynamicResource ButtonForeground}" />
+                            <Rectangle Width="9" Height="9" Fill="#9ACD32" VerticalAlignment="Center" Margin="14,0,5,0" />
+                            <TextBlock Text="{DynamicResource network_upload_speed}"
+                                       Style="{DynamicResource GlobalFonts}"
+                                       Foreground="{DynamicResource ButtonForeground}" />
+                        </StackPanel>
+                        <utilities:MenuSeparatorLine Margin="0,7,0,0" />
+                        <!-- The link at the bottom: the network connections, where the adapters are set. -->
+                        <TextBlock x:Name="OpenConnections"
+                                   Text="{DynamicResource network_open_connections}"
+                                   Style="{DynamicResource GlobalFonts}"
+                                   Foreground="{DynamicResource ButtonForeground}"
+                                   HorizontalAlignment="Center"
+                                   Cursor="Hand"
+                                   Padding="8,5,8,5"
+                                   MouseLeftButtonUp="OpenConnections_OnMouseLeftButtonUp"
+                                   MouseEnter="OpenConnections_OnMouseEnter"
+                                   MouseLeave="OpenConnections_OnMouseLeave" />
+                    </StackPanel>
+                </ContentControl>
+            </Grid>
+        </Grid>
+    </Popup>
+    </Grid>
+</UserControl>

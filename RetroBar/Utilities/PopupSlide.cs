@@ -96,6 +96,23 @@ namespace RetroBar.Utilities
         private static extern IntPtr MonitorFromPoint(POINT point, uint flags);
 
         [DllImport("user32.dll")]
+        private static extern bool GetCursorPos(out POINT point);
+
+        /// <summary>
+        /// True while the pointer is anywhere in the popup's window, its shadow's room included (that is not drawn, but a window of its own
+        /// over what is under it: a pointer there has left the widget, and is not over the popup's content either). Used to keep the popup open
+        /// while it is there: closing it would uncover the widget, which opens it again, over and over.
+        /// </summary>
+        public bool PointerOverWindow()
+        {
+            return _popup.IsOpen && !Closing
+                && PresentationSource.FromVisual(_clipRoot) is HwndSource source
+                && GetCursorPos(out POINT point)
+                && GetWindowRect(source.Handle, out RECT window)
+                && point.X >= window.Left && point.X < window.Right && point.Y >= window.Top && point.Y < window.Bottom;
+        }
+
+        [DllImport("user32.dll")]
         private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO info);
 
         private FrameworkElement _edgeFrame;
@@ -440,6 +457,11 @@ namespace RetroBar.Utilities
             _winHeight = r.Bottom - r.Top;
             _winEdge = edge;
             _winSideways = sideways;
+            if (sideways)
+            {
+                EnsureHook(source);
+            }
+
             if (!sideways)
             {
                 PopupBlur.SetEdge(_winHandle, edge);
@@ -474,7 +496,16 @@ namespace RetroBar.Utilities
                 // The same, to the right: the window is moved first and the part past the monitor's edge is cut after.
                 int left = _winLeft + (int)Math.Round(d);
                 int visibleWidth = Math.Max(0, Math.Min(_winWidth, _winEdge - left));
-                SetWindowPos(_winHandle, IntPtr.Zero, left, _winTop, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                _applying = true;
+                try
+                {
+                    SetWindowPos(_winHandle, IntPtr.Zero, left, _winTop, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                }
+                finally
+                {
+                    _applying = false;
+                }
+
                 if (_winCutAtEdge)
                 {
                     SetWindowRgn(_winHandle, CreateRectRgn(0, 0, visibleWidth, _winHeight), true);
@@ -556,6 +587,7 @@ namespace RetroBar.Utilities
             {
                 return false;
             }
+
 
             // Out of sight (it was already: see TryHideWindowEarly), and the popup's picture is in the window by now.
             ApplyWindowD(_winDistance);
@@ -809,12 +841,7 @@ namespace RetroBar.Utilities
             IsGrowing = true;
             // The popup puts its window where it belongs (its own place) when what is in it changes size, which for a frame had the window at its final
             // place before the first move of the animation: every move of the window is made to go where the animation has it while it grows.
-            if (_growHooked != source)
-            {
-                _growHooked?.RemoveHook(GrowHook);
-                source.AddHook(GrowHook);
-                _growHooked = source;
-            }
+            EnsureHook(source);
 
             if (change != null)
             {
@@ -864,6 +891,17 @@ namespace RetroBar.Utilities
         }
 
         private HwndSource _growHooked;
+        private bool _applying;
+
+        private void EnsureHook(HwndSource source)
+        {
+            if (_growHooked != source)
+            {
+                _growHooked?.RemoveHook(GrowHook);
+                source.AddHook(GrowHook);
+                _growHooked = source;
+            }
+        }
 
         [StructLayout(LayoutKind.Sequential)]
         private struct WINDOWPOS
@@ -877,7 +915,29 @@ namespace RetroBar.Utilities
         {
             const int WM_WINDOWPOSCHANGING = 0x0046;
             const uint SWP_NOMOVE = 0x0002;
-            if (msg == WM_WINDOWPOSCHANGING && IsGrowing && _winActive && !_winSideways)
+            if (msg == WM_WINDOWPOSCHANGING && _winActive && _winSideways && !_applying)
+            {
+                // The popup moves or sizes its window (to its place, once it has laid out what is in it): that is where the window rests, and it is
+                // kept where the slide has it.
+                var pos = Marshal.PtrToStructure<WINDOWPOS>(lParam);
+                if ((pos.flags & SWP_NOMOVE) == 0)
+                {
+                    _winLeft = pos.x;
+                    _winTop = pos.y;
+                }
+
+                if ((pos.flags & 0x0001 /* SWP_NOSIZE */) == 0 && pos.cx > 0 && pos.cy > 0)
+                {
+                    _winWidth = pos.cx;
+                    _winHeight = pos.cy;
+                }
+
+                pos.flags &= ~SWP_NOMOVE;
+                pos.x = _winLeft + (int)Math.Round(_winD);
+                pos.y = _winTop;
+                Marshal.StructureToPtr(pos, lParam, false);
+            }
+            else if (msg == WM_WINDOWPOSCHANGING && IsGrowing && _winActive && !_winSideways)
             {
                 var pos = Marshal.PtrToStructure<WINDOWPOS>(lParam);
                 pos.flags &= ~SWP_NOMOVE;
@@ -938,6 +998,7 @@ namespace RetroBar.Utilities
 
         private void FinishWindowShow()
         {
+
             if (!Closing)
             {
                 EndWindowMode(true);
@@ -1076,6 +1137,7 @@ namespace RetroBar.Utilities
         /// <summary>Slides away and closes the popup (in the time given, or the usual one).</summary>
         public void Hide(TimeSpan? time = null)
         {
+
             if (!_popup.IsOpen || Closing)
             {
                 return;

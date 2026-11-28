@@ -278,4 +278,26 @@
     <s:String x:Key="clock_flyout_no_notifications">No new notifications</s:String>
     <s:String x:Key="clock_flyout_more">more</s:String>
     <s:String x:Key="clock_flyout_show_less">Show less</s:String>
+    <s:String x:Key="show_network">Show the network _speed</s:String>
+    <s:String x:Key="network_connected_to">Currently connected to:</s:String>
+    <s:String x:Key="network_current_values">Current bandwidth values</s:String>
+    <s:String x:Key="network_upload_bandwidth">Upload bandwidth:</s:String>
+    <s:String x:Key="network_download_bandwidth">Download bandwidth:</s:String>
+    <s:String x:Key="network_total_values">Total bandwidth values</s:String>
+    <s:String x:Key="network_packets_sent">Packets sent:</s:String>
+    <s:String x:Key="network_packets_received">Packets received:</s:String>
+    <s:String x:Key="network_bytes_sent">Bytes sent:</s:String>
+    <s:String x:Key="network_bytes_received">Bytes received:</s:String>
+    <s:String x:Key="network_graph_interval">Graph interval ({0} minute)</s:String>
+    <s:String x:Key="network_download_speed">Download speed</s:String>
+    <s:String x:Key="network_upload_speed">Upload speed</s:String>
+    <s:String x:Key="network_open_connections">Open network connections</s:String>
+    <s:String x:Key="quick_settings_wifi">Wi-Fi</s:String>
+    <s:String x:Key="quick_settings_bluetooth">Bluetooth</s:String>
+    <s:String x:Key="quick_settings_airplane">Airplane mode</s:String>
+    <s:String x:Key="quick_settings_network_settings">Network settings</s:String>
+    <s:String x:Key="quick_settings_bluetooth_settings">Bluetooth settings</s:String>
+    <s:String x:Key="quick_settings_sound_settings">Sound settings</s:String>
+    <s:String x:Key="quick_settings_searching">Searching…</s:String>
+    <s:String x:Key="quick_settings_none">Nothing found</s:String>
 </ResourceDictionary>

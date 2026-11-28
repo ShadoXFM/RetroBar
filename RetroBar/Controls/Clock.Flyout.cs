@@ -16,7 +16,7 @@ namespace RetroBar.Controls
     /// </summary>
     public partial class Clock
     {
-        private const double FlyoutShadowRoom = 6;
+        private const double FlyoutShadowRoom = 10;
         private const double FlyoutFrameStyleMargin = 2.4;
         // How many pixels less than the calendar's the gap to the monitor's right edge is made (by the room the window has there for the shadow).
         private const double FlyoutRightReduce = 4;
@@ -39,6 +39,9 @@ namespace RetroBar.Controls
         private NotificationsPanel _sidebarNotifications;
         private FlyoutPanel _calendarPanel;
         private FlyoutPanel _notificationsPanel;
+        // The quick settings, a panel of their own under the calendar (nearest the taskbar) on a taskbar at the top or the bottom; on the others they
+        // are in the calendar.
+        private FlyoutPanel _quickPanel;
         // A frame of its own, with nothing in it, at the notifications' bottom edge: while the list opens up and closes the window of the
         // notifications is moved and cut off at the bottom, and the bottom of the frame (its border, its corners, its shadow) is this one's.
         private FlyoutPanel _bottomEdgePanel;
@@ -78,7 +81,7 @@ namespace RetroBar.Controls
             var shadow = new PopupShadow();
             panel.Content = new ContentControl
             {
-                Margin = new Thickness(6),
+                Margin = new Thickness(FlyoutShadowRoom),
                 Tag = "WidgetPopup",
                 Content = new Grid
                 {
@@ -131,6 +134,18 @@ namespace RetroBar.Controls
 
             _calendarPanel = MakeFlyoutPanel(_flyoutContent, FlyoutWindowOverlap);
             _notificationsPanel = MakeFlyoutPanel(_notificationsContent, () => null);
+            if (Settings.Instance.Edge is ManagedShell.AppBar.AppBarEdge.Top or ManagedShell.AppBar.AppBarEdge.Bottom)
+            {
+                _flyoutContent.ShowQuickSettings = false;
+                // (as wide as the calendar's content: 200 with 4 each side)
+                var quick = new Grid { Width = 208, Margin = new Thickness(0, -1, 0, 2), Children = { new QuickSettingsPanel { Margin = new Thickness(4, 0, 4, 0) } } };
+                quick.SetResourceReference(UIElement.EffectProperty, "PopupContentShadow");
+                _quickPanel = MakeFlyoutPanel(quick, () => null);
+                _quickPanel.Slide.Leader = _calendarPanel.Slide;
+                _calendarPanel.Slide.Hiding += time => _quickPanel.Slide.Hide(time);
+                _quickPanel.Popup.Opened += (s, e) => Dispatcher.BeginInvoke(new Action(AlignRightGap), System.Windows.Threading.DispatcherPriority.Loaded);
+            }
+
             // (as wide as the notifications: their content is 200 wide with 4 each side)
             // (its text is the button the list has under it, and the line over it: made as they are, and put where they are when the list moves)
             _bottomEdgeLabel = new TextBlock
@@ -208,7 +223,7 @@ namespace RetroBar.Controls
 
             _calendarRightRoom ??= _calendarPanel.Content.Margin.Right;
             double right = Math.Max(0, _calendarRightRoom.Value - FlyoutRightReduce / VisualTreeHelper.GetDpi(this).DpiScaleX);
-            foreach (FlyoutPanel panel in new[] { _calendarPanel, _notificationsPanel, _bottomEdgePanel })
+            foreach (FlyoutPanel panel in _quickPanel == null ? new[] { _calendarPanel, _notificationsPanel, _bottomEdgePanel } : new[] { _calendarPanel, _notificationsPanel, _bottomEdgePanel, _quickPanel })
             {
                 Thickness margin = panel.Content.Margin;
                 double room = right;
@@ -263,8 +278,16 @@ namespace RetroBar.Controls
                 _bottomEdgePanel.Popup.Placement = PlacementMode.Custom;
                 _bottomEdgePanel.Popup.CustomPopupPlacementCallback = PlaceNotifications;
 
+                if (_quickPanel != null)
+                {
+                    _quickPanel.Popup.PlacementTarget = this;
+                    _quickPanel.Popup.Placement = PlacementMode.Custom;
+                    _quickPanel.Popup.CustomPopupPlacementCallback = (size, target, offset) => new[] { CalendarPlacement(size, target, offset) };
+                }
+
                 _calendarPanel.Slide.Show();
                 _notificationsPanel.Slide.Show();
+                _quickPanel?.Slide.Show();
                 _bottomEdgePanel.Popup.IsOpen = true;
                 StartWatchingFlyout();
             });
@@ -289,6 +312,8 @@ namespace RetroBar.Controls
         // bottom edges are put outside the window).
 
         private const double SidebarWidth = 232;
+        // The room the sidebar's window has at its left for the shadow (the frame's own left edge is that far in).
+        private const double SidebarShadowRoom = 16;
 
         // The sidebar is a style of its own (the clock's click action in the properties); it needs the taskbar at the bottom, and is the
         // panels over the calendar otherwise.
@@ -363,20 +388,42 @@ namespace RetroBar.Controls
             // The style's frame, with its top, right and bottom edges (and corners) outside the window: its left edge is at the window's.
             var content = new ContentControl
             {
-                Margin = new Thickness(-4, -12, -12, -12),
+                Margin = new Thickness(SidebarShadowRoom - 4, -12, -12, -12),
                 Tag = "WidgetPopup",
                 Content = stack,
             };
             content.SetResourceReference(StyleProperty, "TaskButtonThumbnail");
 
             // The shadow control is what the system's blur (OpenGlass) is put behind the frame by, as the other popups' glass has it.
-            var slideHost = new Grid { Children = { new PopupShadow(), content } };
+            // The shadow is a strip of gradient at the left of the frame, not the blurred one of the other popups (which, for a frame as high as the
+            // screen, took ~70 ms to draw in software, and the window was blank, in the frames of the slide that came then).
+            double shadowStrength = Math.Min(1, 0.75 * (Application.Current.TryFindResource("PopupShadowBoost") is double boost ? boost : 1));
+            var edgeShadow = new Border
+            {
+                Width = SidebarShadowRoom,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                IsHitTestVisible = false,
+                // As strong as the other popups' shadow is (the gradient is what they have at full strength: their opacity is the popup's
+                // strength times the theme's PopupShadowBoost, up to 1).
+                Background = new LinearGradientBrush(
+                    new GradientStopCollection
+                    {
+                        new GradientStop(Color.FromArgb(0x00, 0, 0, 0), 0),
+                        new GradientStop(Color.FromArgb((byte)Math.Round(0x28 * shadowStrength), 0, 0, 0), 0.55),
+                        new GradientStop(Color.FromArgb((byte)Math.Round(0x88 * shadowStrength), 0, 0, 0), 1),
+                    }, new Point(0, 0), new Point(1, 0)),
+            };
+            var slideHost = new Grid
+            {
+                // (the strip first: the blur is put behind the element that comes right after the shadow control, which has to be the frame)
+                Children = { edgeShadow, new PopupShadow { Docked = true, BlurOnly = true, Room = new Thickness(SidebarShadowRoom, 0, 0, 0) }, content },
+            };
             var frame = new Grid
             {
                 ClipToBounds = true,
                 UseLayoutRounding = true,
                 SnapsToDevicePixels = true,
-                Width = SidebarWidth,
+                Width = SidebarWidth + SidebarShadowRoom,
                 Children = { slideHost },
             };
             TextOptions.SetTextFormattingMode(frame, TextFormattingMode.Display);
@@ -444,6 +491,7 @@ namespace RetroBar.Controls
 
         private void StartWatchingFlyout()
         {
+            Tag = "FlyoutOpen";
             _flyoutInput ??= new InputWatcher();
             _flyoutInput.MouseDown -= FlyoutInput_OnMouseDown;
             _flyoutInput.MouseDown += FlyoutInput_OnMouseDown;
@@ -452,7 +500,12 @@ namespace RetroBar.Controls
             _flyoutInput.Start();
         }
 
-        private void StopWatchingFlyout() => _flyoutInput?.Stop();
+        // (The clock has the look of a pressed tab while its flyout is open: Tag is what the theme's clock template looks at.)
+        private void StopWatchingFlyout()
+        {
+            _flyoutInput?.Stop();
+            Tag = null;
+        }
 
         private static bool CursorIsOn(FlyoutPanel panel, int x, int y)
         {
@@ -461,7 +514,7 @@ namespace RetroBar.Controls
                    x >= window.Left && x < window.Right && y >= window.Top && y < window.Bottom;
         }
 
-        private bool CursorIsOnFlyout(int x, int y) => CursorIsOn(_sidebarPanel, x, y) || CursorIsOn(_calendarPanel, x, y) || CursorIsOn(_notificationsPanel, x, y);
+        private bool CursorIsOnFlyout(int x, int y) => CursorIsOn(_sidebarPanel, x, y) || CursorIsOn(_calendarPanel, x, y) || CursorIsOn(_notificationsPanel, x, y) || CursorIsOn(_quickPanel, x, y);
 
         // The slide of the flyout that is open (the sidebar, or the calendar with the notifications over it), if any.
         private PopupSlide OpenFlyoutSlide =>
@@ -485,7 +538,7 @@ namespace RetroBar.Controls
         private void FlyoutInput_OnMouseDown(int x, int y)
         {
             PopupSlide open = OpenFlyoutSlide;
-            if (open == null || open.Closing || CursorIsOnFlyout(x, y) || CursorIsOnClock(x, y))
+            if (open == null || open.Closing || QuickSettingsPanel.MenuOpen || CursorIsOnFlyout(x, y) || CursorIsOnClock(x, y))
             {
                 return;
             }
@@ -496,7 +549,7 @@ namespace RetroBar.Controls
         private void FlyoutInput_OnKeyDown(int virtualKey)
         {
             PopupSlide open = OpenFlyoutSlide;
-            if (virtualKey != 0x1B || open == null || open.Closing)
+            if (virtualKey != 0x1B || open == null || open.Closing || QuickSettingsPanel.MenuOpen)
             {
                 return;
             }
@@ -587,8 +640,29 @@ namespace RetroBar.Controls
             };
         }
 
+        // The calendar's place: the one the panel nearest the taskbar has, with the quick settings (when they have a panel of their own) in it and the
+        // calendar over them, the same distance apart as the notifications are over the calendar.
+        private CustomPopupPlacement CalendarPlaced(Size calendarSize, Size targetSize, Point offset)
+        {
+            CustomPopupPlacement calendar = CalendarPlacement(calendarSize, targetSize, offset);
+            if (_quickPanel == null)
+            {
+                return calendar;
+            }
+
+            DpiScale dpi = VisualTreeHelper.GetDpi(this);
+            _quickPanel.Frame.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var quickSize = new Size(_quickPanel.Frame.DesiredSize.Width * dpi.DpiScaleX, _quickPanel.Frame.DesiredSize.Height * dpi.DpiScaleY);
+            CustomPopupPlacement quick = CalendarPlacement(quickSize, targetSize, offset);
+            double room = FlyoutShadowRoom * dpi.DpiScaleY, gap = FlyoutPanelGap * dpi.DpiScaleY;
+            double y = Settings.Instance.Edge == ManagedShell.AppBar.AppBarEdge.Top
+                ? quick.Point.Y + quickSize.Height - 2 * room + gap
+                : quick.Point.Y + 2 * room - gap - calendarSize.Height;
+            return new CustomPopupPlacement(new Point(calendar.Point.X, y), calendar.PrimaryAxis);
+        }
+
         private CustomPopupPlacement[] PlaceFlyout(Size popupSize, Size targetSize, Point offset) =>
-            new[] { CalendarPlacement(popupSize, targetSize, offset) };
+            new[] { CalendarPlaced(popupSize, targetSize, offset) };
 
         // The notifications are over the calendar (under it, with the taskbar at the top), the same distance from the edge.
         private CustomPopupPlacement[] PlaceNotifications(Size popupSize, Size targetSize, Point offset)
@@ -597,7 +671,7 @@ namespace RetroBar.Controls
             DpiScale dpi = VisualTreeHelper.GetDpi(this);
             _calendarPanel.Frame.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             var calendarSize = new Size(_calendarPanel.Frame.DesiredSize.Width * dpi.DpiScaleX, _calendarPanel.Frame.DesiredSize.Height * dpi.DpiScaleY);
-            CustomPopupPlacement calendar = CalendarPlacement(calendarSize, targetSize, offset);
+            CustomPopupPlacement calendar = CalendarPlaced(calendarSize, targetSize, offset);
             double room = FlyoutShadowRoom * dpi.DpiScaleY, gap = FlyoutPanelGap * dpi.DpiScaleY;
 
             double x = FlushRight(targetSize.Width - popupSize.Width + FlyoutShadowRoom, popupSize.Width);

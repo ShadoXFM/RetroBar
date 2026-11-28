@@ -28,6 +28,16 @@ namespace RetroBar.Controls
         private DateTime _lastText = DateTime.MinValue;
         private bool _arrowsStyled;
 
+        /// <summary>
+        /// Whether the quick settings are under the month (the sidebar has them there; the floating style has a panel of their own for them, under the
+        /// calendar's).
+        /// </summary>
+        public bool ShowQuickSettings
+        {
+            get => QuickSettingsBlock.Visibility == Visibility.Visible;
+            set => QuickSettingsBlock.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         public ClockFlyout()
         {
             InitializeComponent();
@@ -81,6 +91,7 @@ namespace RetroBar.Controls
             {
                 _lastText = now;
                 TimeText.Text = now.ToString(_culture.DateTimeFormat.LongTimePattern, _culture);
+                Analog.Set(now);
                 DateText.Text = now.ToString("D", _culture);
                 if (now.Date != _today)
                 {
@@ -149,9 +160,9 @@ namespace RetroBar.Controls
                         FontSize = 12,
                     };
                     text.SetResourceReference(TextBlock.FontFamilyProperty, "WidgetLabelFontFamily");
-                    // The real glass of the visual style (Win7GlassButtonImage) under the number, shown for today and for the day under the pointer.
-                    var face = new NineSlice { Margins = new Thickness(4, 4, 4, 4), StateCount = 4, State = 1, Visibility = Visibility.Collapsed };
-                    face.SetResourceReference(NineSlice.SourceProperty, "Win7GlassButtonImage");
+                    // The push button of the visual style (Win7PushButtonImage, with its slightly rounded corners, as the tiles and the arrows have) under the number, shown for today and for the day under the pointer.
+                    var face = new NineSlice { Margins = new Thickness(4, 4, 4, 4), StateCount = 6, State = 1, Visibility = Visibility.Collapsed };
+                    face.SetResourceReference(NineSlice.SourceProperty, "Win7PushButtonImage");
                     var cell = new Border
                     {
                         Margin = new Thickness(1),
@@ -189,7 +200,7 @@ namespace RetroBar.Controls
             }
         }
 
-        // The look of a day: today in the glass of the visual style (its lit state), the day under the pointer in the same, fainter.
+        // The look of a day: today in the push button of the visual style (its hot state), the day under the pointer in the same, fainter.
         private void ApplyCell(int i, bool hot)
         {
             bool today = _cells[i].Tag is true;

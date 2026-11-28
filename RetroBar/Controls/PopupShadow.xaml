@@ -24,6 +24,25 @@
                                       Color="Black" />
                 </Border.Effect>
             </Border>
+            <!-- A third one, the same as the first, for a denser shadow (see PopupShadowThird). -->
+            <Border x:Name="ShadowShape3"
+                    Background="Black"
+                    Visibility="Collapsed">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="8"
+                                      ShadowDepth="0"
+                                      Opacity="0.75"
+                                      Color="Black" />
+                </Border.Effect>
+            </Border>
+            <!-- A soft patch of shadow at each of the frame's four corners (see PopupShadowCorners): the shadow of a rectangle is thinnest at its
+                 corners, and these fill them in. They are blurred squares (not shadows of one), so none of their black is left solid outside the frame. -->
+            <Canvas x:Name="CornerPatches" Visibility="Collapsed" IsHitTestVisible="False">
+                <Border x:Name="CornerTL" Width="4" Height="4" Background="Black"><Border.Effect><BlurEffect Radius="4" KernelType="Gaussian" /></Border.Effect></Border>
+                <Border x:Name="CornerTR" Width="4" Height="4" Background="Black"><Border.Effect><BlurEffect Radius="4" KernelType="Gaussian" /></Border.Effect></Border>
+                <Border x:Name="CornerBL" Width="4" Height="4" Background="Black"><Border.Effect><BlurEffect Radius="4" KernelType="Gaussian" /></Border.Effect></Border>
+                <Border x:Name="CornerBR" Width="4" Height="4" Background="Black"><Border.Effect><BlurEffect Radius="4" KernelType="Gaussian" /></Border.Effect></Border>
+            </Canvas>
             <Border x:Name="ShadowShape"
                     Background="Black">
                 <Border.Effect>

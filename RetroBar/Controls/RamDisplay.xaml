@@ -2,10 +2,14 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:utilities="clr-namespace:RetroBar.Utilities"
+             xmlns:converters="clr-namespace:RetroBar.Converters"
              xmlns:controls="clr-namespace:RetroBar.Controls"
              Loaded="RamDisplay_OnLoaded"
              Unloaded="RamDisplay_OnUnloaded"
              Visibility="Collapsed">
+    <UserControl.Resources>
+        <converters:CpuTempShownToMonitorTagConverter x:Key="cpuTempShownToMonitorTagConverter" />
+    </UserControl.Resources>
     <Grid MouseEnter="RamPanel_OnMouseEnter" MouseLeave="RamPanel_OnMouseLeave">
         <!-- The pointer's area: the widget's own width and a little more at each side, and the bar's height (reaching past the widget's box, top
              and bottom, which takes no room), so it is easy to hover (the Windows XFM Aero theme has the widgets close together and tight). The mouse handlers are on the grid, so the area and the widget are one for them. -->
@@ -31,7 +35,7 @@
               UseLayoutRounding="True"
               Fill="{DynamicResource ClockForeground}"
               Data="F1 M1,0 H2 V1 H1 Z M3,0 H4 V1 H3 Z M5,0 H6 V1 H5 Z M7,0 H8 V1 H7 Z M0,1 H9 V2 H0 Z M0,2 H1 V3 H0 Z M8,2 H9 V3 H8 Z M0,3 H1 V4 H0 Z M3,3 H6 V4 H3 Z M8,3 H9 V4 H8 Z M0,4 H1 V5 H0 Z M3,4 H6 V5 H3 Z M8,4 H9 V5 H8 Z M0,5 H1 V6 H0 Z M3,5 H6 V6 H3 Z M8,5 H9 V6 H8 Z M0,6 H1 V7 H0 Z M8,6 H9 V7 H8 Z M0,7 H9 V8 H0 Z M1,8 H2 V9 H1 Z M3,8 H4 V9 H3 Z M5,8 H6 V9 H5 Z M7,8 H8 V9 H7 Z"
-              utilities:MonitorOffset.Tag="RamChip" />
+              utilities:MonitorOffset.Tag="{Binding Path=IsCpuTempShown, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type Window}}, Converter={StaticResource cpuTempShownToMonitorTagConverter}, ConverterParameter=RamChip}" />
         <TextBlock x:Name="RamText"
                    Style="{DynamicResource CpuTempStyle}"
                    Foreground="{DynamicResource ClockForeground}"
@@ -42,7 +46,7 @@
                             Margin="3,0,2,2"
                             VerticalAlignment="Center"
                             Visibility="Collapsed"
-                            utilities:MonitorOffset.Tag="WidgetSparkline" />
+                            utilities:MonitorOffset.Tag="RamSparkline" />
     </StackPanel>
     <!-- The graph of the memory in use over the last five minutes: opens and closes as the weather's forecast does (the same frame, the same
          slide; see RamDisplay.xaml.cs). -->
@@ -60,11 +64,11 @@
               RenderOptions.ClearTypeHint="Enabled">
             <Grid x:Name="GraphSlideHost">
                 <controls:PopupShadow />
-                <ContentControl x:Name="GraphContent" Margin="6" Tag="WidgetPopup"
+                <ContentControl x:Name="GraphContent" Margin="10" Tag="WidgetPopup"
                                 Style="{DynamicResource TaskButtonThumbnail}"
                                 MouseEnter="GraphPopup_OnMouseEnter"
                                 MouseLeave="GraphPopup_OnMouseLeave">
-                    <StackPanel Margin="5.4,5.8,5.4,5.8"
+                    <StackPanel Margin="5.4,2.8,5.4,5.8"
                                 Width="250"
                                 Effect="{DynamicResource PopupContentShadow}">
                         <!-- The memory in use and how much of it that is, one line: 85% · 27.1 / 31.9 GB -->

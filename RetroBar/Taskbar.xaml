@@ -22,6 +22,7 @@
             <converters:DockOrientationConverter x:Key="dockOrientationConverter" />
             <converters:BoolToVisibilityConverter x:Key="boolToVisibilityConverter" />
             <converters:CpuTempShownToMonitorTagConverter x:Key="cpuTempShownToMonitorTagConverter" />
+            <converters:WeatherShownToMonitorTagConverter x:Key="weatherShownToMonitorTagConverter" />
             <converters:MediaPlayingToMonitorTagConverter x:Key="mediaPlayingToMonitorTagConverter" />
             <converters:TrayAloneToMonitorTagConverter x:Key="trayAloneToMonitorTagConverter" />
             <MenuItem x:Shared="false" x:Key="ToolbarsItem" Header="{DynamicResource toolbars}">
@@ -162,8 +163,14 @@
                                 Margin="5,0,0,0"
                                 utilities:MonitorOffset.Tag="{Binding Path=(utilities:TrayBoxState.MediaPlaying), RelativeSource={RelativeSource Self}, Converter={StaticResource mediaPlayingToMonitorTagConverter}, ConverterParameter=WeatherGroup}">
                         <controls:WeatherDisplay x:Name="WeatherDisplayControl" VerticalAlignment="Center" />
-                        <controls:CpuTempDisplay x:Name="CpuTempDisplayControl" VerticalAlignment="Center" />
-                        <controls:RamDisplay x:Name="RamDisplayControl" VerticalAlignment="Center" />
+                        <!-- With the weather hidden these two have their own tags (CpuTempGroupNoWeather, RamGroupNoWeather): an X there moves them left,
+                             to where the weather's icon began, without moving the tray icons after them. -->
+                        <controls:CpuTempDisplay x:Name="CpuTempDisplayControl" VerticalAlignment="Center"
+                                                 utilities:MonitorOffset.Tag="{Binding Path=IsWeatherShown, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType=Window}, Converter={StaticResource weatherShownToMonitorTagConverter}, ConverterParameter=CpuTempGroup}" />
+                        <controls:RamDisplay x:Name="RamDisplayControl" VerticalAlignment="Center"
+                                             utilities:MonitorOffset.Tag="{Binding Path=IsWeatherShown, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType=Window}, Converter={StaticResource weatherShownToMonitorTagConverter}, ConverterParameter=RamGroup}" />
+                        <controls:NetworkDisplay x:Name="NetworkDisplayControl" VerticalAlignment="Center"
+                                             utilities:MonitorOffset.Tag="{Binding Path=IsWeatherShown, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType=Window}, Converter={StaticResource weatherShownToMonitorTagConverter}, ConverterParameter=NetworkGroup}" />
                     </StackPanel>
                     <!-- TrayNotifyListAlone (a Margin, say) is for the tray box with no media, weather or CPU temperature in it: the gap
                          between the tray box's left side and the hide button, which does not touch the others' layouts. -->
