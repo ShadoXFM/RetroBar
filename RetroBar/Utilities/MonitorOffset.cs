@@ -614,10 +614,19 @@ namespace RetroBar.Utilities
 
         private static void ApplyGeometry(FrameworkElement element, string figures)
         {
-            if (element is not System.Windows.Shapes.Path path)
+            // A Path, or the SmoothPath the media buttons are (a Path cannot be derived from).
+            DependencyProperty dataProperty = element switch
+            {
+                System.Windows.Shapes.Path => System.Windows.Shapes.Path.DataProperty,
+                RetroBar.Controls.SmoothPath => RetroBar.Controls.SmoothPath.DataProperty,
+                _ => null
+            };
+            if (dataProperty == null)
             {
                 return;
             }
+
+            var path = element;
 
             if (!string.IsNullOrWhiteSpace(figures))
             {
@@ -625,7 +634,7 @@ namespace RetroBar.Utilities
                 {
                     Geometry geometry = Geometry.Parse(figures);
                     geometry.Freeze();
-                    path.Data = geometry;
+                    path.SetValue(dataProperty, geometry);
                     path.SetValue(AppliedGeometryProperty, true);
                 }
                 catch (Exception ex) when (ex is FormatException or InvalidOperationException)
@@ -636,7 +645,7 @@ namespace RetroBar.Utilities
             }
             else if ((bool)path.GetValue(AppliedGeometryProperty))
             {
-                path.ClearValue(System.Windows.Shapes.Path.DataProperty);
+                path.ClearValue(dataProperty);
                 path.SetValue(AppliedGeometryProperty, false);
             }
         }

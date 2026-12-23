@@ -21,7 +21,7 @@ namespace RetroBar
         // With no Start button before it (the option is off, or this is a taskbar that has none) the weather is further from the edge.
         private void UpdateWeatherMargin()
         {
-            if (!_windows11Applied)
+            if (!_windows11Applied || _mediaBox == null)
             {
                 return;
             }
@@ -29,7 +29,8 @@ namespace RetroBar
             double dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this).DpiScaleX;
             // 2 pixels more on the main taskbar, 1 on another one (which has no Start button as a rule).
             double extra = StartButton.Visibility == Visibility.Visible ? 0 : (Screen.Primary ? 2 : 1) / (dpi > 0 ? dpi : 1);
-            WeatherGroup.Margin = new Thickness(_weatherBaseMargin.Left + extra, _weatherBaseMargin.Top, _weatherBaseMargin.Right, _weatherBaseMargin.Bottom);
+            // (On the box the weather group is in on the bar, which has the soft shadows under it: see below.)
+            _mediaBox.Margin = new Thickness(_weatherBaseMargin.Left + extra, _weatherBaseMargin.Top, _weatherBaseMargin.Right, _weatherBaseMargin.Bottom);
         }
         private BindingBase _weatherTag;
         private StackPanel _weatherPlace;
@@ -60,7 +61,7 @@ namespace RetroBar
             {
                 Dispatcher.BeginInvoke(new System.Action(ApplyTaskbarStyle));
             }
-            else if (e.PropertyName == nameof(Settings.WidgetDetails))
+            else if (e.PropertyName == nameof(Settings.WidgetDetails) || e.PropertyName == nameof(Settings.WidgetGraphs))
             {
                 Dispatcher.BeginInvoke(new System.Action(UpdateTrayContentFlags));
             }
@@ -108,8 +109,14 @@ namespace RetroBar
                 _weatherPlace = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = WeatherGroup.Margin };
                 TrayContent.Children.Insert(weatherAt, _weatherPlace);
 
-                _mediaBox = WeatherGroup;
+                // On the bar the weather group is in a box that keeps its margin and has the soft shadows of the trays behind it (as the tray
+                // box has): the group itself has none.
                 _weatherBaseMargin = WeatherGroup.Margin;
+                var shadowed = new Grid { VerticalAlignment = VerticalAlignment.Center, Margin = _weatherBaseMargin };
+                shadowed.Children.Add(new Controls.SoftShadowLayer { Source = WeatherGroup });
+                WeatherGroup.Margin = new Thickness(0);
+                shadowed.Children.Add(WeatherGroup);
+                _mediaBox = shadowed;
                 StartButton.IsVisibleChanged += StartButton_IsVisibleChangedForWeather;
                 UpdateWeatherMargin();
 
@@ -152,6 +159,7 @@ namespace RetroBar
                 _centerRow.Children.Remove(TaskListControl);
                 TaskbarDock.Children.Remove(_centerStrip);
                 TaskbarDock.Children.Remove(_mediaBox);
+                ((Grid)_mediaBox).Children.Clear();
                 StartButton.IsVisibleChanged -= StartButton_IsVisibleChangedForWeather;
                 WeatherGroup.Margin = _weatherBaseMargin;
                 WeatherGroup.ClearValue(MonitorOffset.TagProperty);

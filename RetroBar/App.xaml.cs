@@ -74,6 +74,8 @@ namespace RetroBar
         {
             if (sender is System.Windows.Controls.ContextMenu menu)
             {
+                // Hidden, and made into the system's menu a moment later (once what fills the menu as it opens has run).
+                NativeMenu.TryTake(menu);
                 BindMenuTextRendering(menu);
                 MenuSeparator.Apply(menu);
                 MenuItemStyle.Apply(menu);

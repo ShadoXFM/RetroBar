@@ -11,6 +11,7 @@
                   PreviewMouseLeftButtonDown="Start_OnPreviewMouseLeftButtonDown"
                   MouseRightButtonUp="Start_OnMouseRightButtonUp"
                   Name="Start"
+                  utilities:TaskbarReflection.Enabled="True"
                   Style="{DynamicResource StartButton}"
                   utilities:HitAreaExtension.Enabled="True"
                   utilities:MonitorOffset.Tag="StartButtonBox">

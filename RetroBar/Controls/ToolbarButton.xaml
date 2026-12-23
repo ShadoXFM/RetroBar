@@ -3,6 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:utilities="clr-namespace:RetroBar.Utilities">
     <Button x:Name="LauncherButton"
+            utilities:TaskbarReflection.Enabled="True"
+            utilities:TaskbarReflection.Strength="0.55"
+            utilities:TaskbarReflection.GlowStrength="1.5"
+            utilities:TaskbarReflection.EdgeInset="0"
             ToolTip="{Binding Path=DisplayName}"
             Style="{DynamicResource ToolbarButton}"
             utilities:MonitorOffset.Tag="ToolbarButtonBox">

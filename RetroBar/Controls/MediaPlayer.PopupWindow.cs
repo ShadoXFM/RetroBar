@@ -279,19 +279,12 @@ namespace RetroBar.Controls
             // The window is only ever moved from this thread: moving it from another one froze the popup when it crossed to a monitor of
             // another DPI, where this thread resizes it in the same moment.
             _seekPopupDragTimer.Stop();
-            // The title's slide, the meter and the lyrics are redrawn in every frame and hold up the calls that move the window (as they did the
-            // slide of a popup, see PopupSlide.ActiveWindowSlides): they hold still while it is dragged.
-            if (!_seekDragCounted)
-            {
-                _seekDragCounted = true;
-                PopupSlide.CountMotion(1);
-            }
-
+            // (The title's slide, the meter, the spectrum and the lyrics go on while it is dragged: the window is moved once per refresh of the screen
+            // from a thread of its own, and they did not hold it up. They were held still for the drag, as they are for the slide of a popup,
+            // see PopupSlide.ActiveWindowSlides.)
             var thread = new System.Threading.Thread(PaceDrag) { IsBackground = true, Name = "SeekPopupDrag" };
             thread.Start();
         }
-
-        private bool _seekDragCounted;
 
         private int _seekPopupDragMovePending;
 
@@ -319,11 +312,6 @@ namespace RetroBar.Controls
                     _seekPopupDragging = false;
                 }
 
-                if (_seekDragCounted)
-                {
-                    _seekDragCounted = false;
-                    PopupSlide.CountMotion(-1);
-                }
             }), DispatcherPriority.Send);
         }
 
@@ -424,6 +412,7 @@ namespace RetroBar.Controls
             _seekInput.MouseDown += SeekInput_OnMouseDown;
             _seekInput.KeyDown -= SeekInput_OnKeyDown;
             _seekInput.KeyDown += SeekInput_OnKeyDown;
+            _seekInput.SwallowKey = SeekInput_SwallowKey;
             _seekInput.Start();
 
             // Ten times a second is all the rest needs: the window's flags are kept by its message hook, and the spectrum only has to be told when
@@ -462,6 +451,31 @@ namespace RetroBar.Controls
             return PresentationSource.FromVisual(SeekPopupRoot) is HwndSource source && GetWindowRect(source.Handle, out RECT window) &&
                    x >= window.Left && x < window.Right && y >= window.Top && y < window.Bottom;
         }
+
+        // Space plays and pauses while the popup is the one being worked in: the window in front, or the pointer on it (a popup that is up from
+        // the taskbar is not activated by a click, so the program that was in front still has the keyboard: the key is kept from it, or it
+        // typed a space as well). Not while the popup's menu is open (the menu has the keys), nor with a modifier held (those are shortcuts).
+        private bool SeekInput_SwallowKey(int virtualKey)
+        {
+            if (virtualKey != 0x20 || !SeekPopup.IsOpen || _seekSlide.Closing || _seekMenuOpen || _sessionManager == null || !_sessionManager.HasSession ||
+                (GetKeyState(0x11) & 0x8000) != 0 || (GetKeyState(0x12) & 0x8000) != 0 || (GetKeyState(0x5B) & 0x8000) != 0 || (GetKeyState(0x5C) & 0x8000) != 0)
+            {
+                return false;
+            }
+
+            GetCursorPos(out POINT cursor);
+            bool inFront = PresentationSource.FromVisual(SeekPopupRoot) is HwndSource source && GetForegroundWindow() == source.Handle;
+            if (!CursorIsOnSeekPopup(cursor.X, cursor.Y) && !inFront)
+            {
+                return false;
+            }
+
+            Dispatcher.BeginInvoke(new Action(() => PlayPauseButton_OnClick(this, new RoutedEventArgs())), DispatcherPriority.Send);
+            return true;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern short GetKeyState(int virtualKey);
 
         // Escape closes the popup while the pointer is on it or it is the window in front (Escape in other apps is not ours).
         private void SeekInput_OnKeyDown(int virtualKey)

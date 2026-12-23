@@ -49,6 +49,30 @@ namespace RetroBar.Controls
             set => SetValue(BlurProperty, value);
         }
 
+        /// <summary>The blur under the frame is Windows' own, in a window of its own (see PopupBlur.UseNative), not the glass of OpenGlass: it has none of
+        /// the glass's streaks of reflection.</summary>
+        public static readonly DependencyProperty NativeBlurProperty = DependencyProperty.Register(
+            nameof(NativeBlur), typeof(bool), typeof(PopupShadow),
+            new PropertyMetadata(false, (d, e) => PopupBlur.UseNative((PopupShadow)d, e.NewValue is true)));
+
+        public bool NativeBlur
+        {
+            get => (bool)GetValue(NativeBlurProperty);
+            set => SetValue(NativeBlurProperty, value);
+        }
+
+        /// <summary>The system's glass (OpenGlass's) behind the popup has no reflection and no corner glare: a mark on its window that the fork of
+        /// OpenGlass reads (see PopupBlur.NoReflection).</summary>
+        public static readonly DependencyProperty NoReflectionProperty = DependencyProperty.Register(
+            nameof(NoReflection), typeof(bool), typeof(PopupShadow),
+            new PropertyMetadata(false, (d, e) => PopupBlur.NoReflection((PopupShadow)d, e.NewValue is true)));
+
+        public bool NoReflection
+        {
+            get => (bool)GetValue(NoReflectionProperty);
+            set => SetValue(NoReflectionProperty, value);
+        }
+
         public static readonly DependencyProperty AllSidesProperty = DependencyProperty.Register(
             nameof(AllSides), typeof(bool), typeof(PopupShadow),
             new PropertyMetadata(false, (d, e) => ((PopupShadow)d).Apply()));

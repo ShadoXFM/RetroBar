@@ -528,6 +528,7 @@ namespace RetroBar.Controls
         private static double _latitude;
         private static double _longitude;
 
+        private static bool? _cachedIsDay;
         private static string _cachedLocation;
         private static double? _cachedCelsius;
         private static string _cachedIconPath;
@@ -1102,6 +1103,7 @@ namespace RetroBar.Controls
                 }
 
                 string iconFile = GetIconFileName(weatherCode, isDay);
+                _cachedIsDay = isDay;
                 _cachedLocation = location;
                 _cachedDetails = details;
                 _cachedHourly = hourly;

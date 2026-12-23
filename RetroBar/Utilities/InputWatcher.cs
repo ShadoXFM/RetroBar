@@ -15,6 +15,8 @@ namespace RetroBar.Utilities
         private const int WH_MOUSE_LL = 14;
         private const int WM_KEYDOWN = 0x0100;
         private const int WM_SYSKEYDOWN = 0x0104;
+        private const int WM_KEYUP = 0x0101;
+        private const int WM_SYSKEYUP = 0x0105;
         private const int WM_LBUTTONDOWN = 0x0201;
         private const int WM_RBUTTONDOWN = 0x0204;
         private const int WM_MBUTTONDOWN = 0x0207;
@@ -66,6 +68,14 @@ namespace RetroBar.Utilities
 
         /// <summary>A key went down (its virtual key code).</summary>
         public event Action<int> KeyDown;
+
+        /// <summary>
+        /// Asked when a key goes down (its virtual key code): true keeps the key from the program in front (its release too, and the repeats of it
+        /// while it is held), so a key that does something here does not also type in another program.
+        /// </summary>
+        public Func<int, bool> SwallowKey;
+
+        private int _swallowedKey;
 
         public InputWatcher()
         {
@@ -131,10 +141,30 @@ namespace RetroBar.Utilities
                 KBDLLHOOKSTRUCT data = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
                 try
                 {
+                    // A key held down comes again and again: kept the same way, and not asked again (it is one press).
+                    if (_swallowedKey != 0 && _swallowedKey == (int)data.VirtualKey)
+                    {
+                        return (IntPtr)1;
+                    }
+
                     KeyDown?.Invoke((int)data.VirtualKey);
+                    if (SwallowKey != null && SwallowKey((int)data.VirtualKey))
+                    {
+                        _swallowedKey = (int)data.VirtualKey;
+                        return (IntPtr)1;
+                    }
                 }
                 catch (Exception)
                 {
+                }
+            }
+            else if (code >= 0 && ((int)wParam is WM_KEYUP or WM_SYSKEYUP) && _swallowedKey != 0)
+            {
+                KBDLLHOOKSTRUCT data = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
+                if (_swallowedKey == (int)data.VirtualKey)
+                {
+                    _swallowedKey = 0;
+                    return (IntPtr)1;
                 }
             }
 

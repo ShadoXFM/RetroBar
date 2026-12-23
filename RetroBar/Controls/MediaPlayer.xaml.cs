@@ -65,7 +65,7 @@ namespace RetroBar.Controls
 
         private Button _nextButton;
 
-        private Path _playPauseGlyph;
+        private SmoothPath _playPauseGlyph;
 
         // Lives on the button's Adorner, NOT the button itself, since MonitorOffset already owns
         // the button's own RenderTransform for per-monitor X/Y nudges (see MonitorOffset.Apply,
@@ -110,11 +110,12 @@ namespace RetroBar.Controls
         public MediaPlayer()
         {
             InitializeComponent();
+            TaskbarReflection.SetColorSource(this, AlbumArtImage);
 
             // The bars of the VU meter are as wide as the meter all the time and show a part of it by their scale (their width changed in every
             // frame, which laid the taskbar out sixty times a second: every handler of every button's layout ran in each, and the bar lagged).
-            VuMeterFillLeft.RenderTransform = _vuLeftScale;
-            VuMeterFillRight.RenderTransform = _vuRightScale;
+            VuMeterFillLeft.Scale = _vuLeftScale;
+            VuMeterFillRight.Scale = _vuRightScale;
             InitializeSpotifyLinks();
             SeekSlider.MouseMove += SeekSlider_OnMouseMove;
             SeekSlider.MouseLeave += SeekSlider_OnMouseLeave;
@@ -1006,11 +1007,11 @@ namespace RetroBar.Controls
             }
         }
 
-        private static Button CreateTransportButton(string buttonTag, string glyphTag, string geometryResourceKey, string tooltipResourceKey, RoutedEventHandler onClick, out Path glyph)
+        private static Button CreateTransportButton(string buttonTag, string glyphTag, string geometryResourceKey, string tooltipResourceKey, RoutedEventHandler onClick, out SmoothPath glyph)
         {
-            glyph = new Path();
+            glyph = new SmoothPath();
             glyph.SetResourceReference(StyleProperty, "MediaPlayerGlyphStyle");
-            glyph.SetResourceReference(Path.DataProperty, geometryResourceKey);
+            glyph.SetResourceReference(SmoothPath.DataProperty, geometryResourceKey);
             MonitorOffset.SetTag(glyph, glyphTag);
 
             var button = new Button { Content = glyph };
@@ -1097,7 +1098,11 @@ namespace RetroBar.Controls
             wrapper.HorizontalAlignment = HorizontalAlignment.Left;
             clipContainer.Children.Add(wrapper);
 
-            adorner = new UIElementAdorner(spacer, clipContainer, isHitTestVisible: true);
+            // The soft shadow of the button's glyph behind it, outside the clip (a shadow is wider than the button).
+            var shadowed = new Grid();
+            shadowed.Children.Add(new SoftShadowLayer { Source = clipContainer });
+            shadowed.Children.Add(clipContainer);
+            adorner = new UIElementAdorner(spacer, shadowed, isHitTestVisible: true);
             layer.Add(adorner);
             return slide;
         }

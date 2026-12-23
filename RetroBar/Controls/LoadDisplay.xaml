@@ -1,0 +1,109 @@
+<UserControl x:Class="RetroBar.Controls.LoadDisplay"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:utilities="clr-namespace:RetroBar.Utilities"
+             xmlns:converters="clr-namespace:RetroBar.Converters"
+             xmlns:controls="clr-namespace:RetroBar.Controls"
+             Loaded="LoadDisplay_OnLoaded"
+             Unloaded="LoadDisplay_OnUnloaded"
+             Visibility="Collapsed">
+    <Grid MouseEnter="LoadPanel_OnMouseEnter" MouseLeave="LoadPanel_OnMouseLeave">
+        <!-- The pointer's area: the widget's own width and a little more at each side, and the bar's height (reaching past the widget's box, top
+             and bottom, which takes no room), so it is easy to hover (the Windows XFM Aero theme has the widgets close together and tight). The mouse handlers are on the grid, so the area and the widget are one for them. -->
+        <Border Background="Transparent" Margin="-3,-24" />
+    <!-- Transparent background so the whole widget takes the pointer that opens the graph. -->
+    <StackPanel x:Name="LoadPanel"
+                Orientation="Horizontal"
+                VerticalAlignment="Center"
+                HorizontalAlignment="Center"
+                Margin="4,0"
+                Background="Transparent"
+                utilities:MonitorOffset.Tag="LoadPanel">
+        <!-- The symbol (made in LoadDisplay.xaml.cs by Kind), the number and the graph: the memory's layout, with its text and graph tags
+             (RamText, RamSparkline), so that the same adjustments of monitor-adjustments.json hold them level with it. -->
+        <ContentControl x:Name="IconHost"
+                        Margin="0,0,2,2"
+                        VerticalAlignment="Center"
+                        IsTabStop="False"
+                        Focusable="False" />
+        <TextBlock x:Name="ValueText"
+                   Style="{DynamicResource CpuTempStyle}"
+                   Foreground="{DynamicResource ClockForeground}"
+                   utilities:MonitorOffset.Tag="RamText" />
+        <controls:Sparkline x:Name="Line"
+                            Width="18"
+                            Height="10"
+                            Margin="3,0,2,2"
+                            VerticalAlignment="Center"
+                            utilities:MonitorOffset.Tag="RamSparkline" />
+    </StackPanel>
+    <!-- The graph of the last five minutes: opens and closes as the weather's forecast does (the same frame, the same
+         slide; see LoadDisplay.xaml.cs). -->
+    <Popup x:Name="GraphPopup"
+           StaysOpen="True"
+           AllowsTransparency="True"
+           PopupAnimation="None">
+        <!-- Text on whole pixels, hinted as the graph's own labels are (the taskbar's smoothed text would blur the line of Min, Average
+             and Max, which are laid out at the middle of the width, on half pixels). -->
+        <Grid x:Name="GraphFrame"
+              ClipToBounds="True"
+              UseLayoutRounding="True"
+              SnapsToDevicePixels="True"
+              TextOptions.TextFormattingMode="Display"
+              RenderOptions.ClearTypeHint="Enabled">
+            <Grid x:Name="GraphSlideHost">
+                <controls:PopupShadow />
+                <ContentControl x:Name="GraphContent" Margin="10" Tag="WidgetPopup"
+                                Style="{DynamicResource TaskButtonThumbnail}"
+                                MouseEnter="GraphPopup_OnMouseEnter"
+                                MouseLeave="GraphPopup_OnMouseLeave">
+                    <StackPanel x:Name="PopupStack" Margin="5.4,2.8,5.4,5.8"
+                                Width="250"
+                                Effect="{DynamicResource PopupContentShadow}">
+                        <!-- The reading and what goes with it, one line: 42% · 3.1 GB -->
+                        <DockPanel Margin="2,0,2,0">
+                            <!-- The maker's logo (see BrandLogos), if there is one. -->
+                            <controls:BrandLogo x:Name="GraphBrand" DockPanel.Dock="Left" VerticalAlignment="Center" />
+                            <TextBlock x:Name="GraphHeader"
+                                   Style="{DynamicResource GlobalFonts}"
+                                   Foreground="{DynamicResource ButtonForeground}"
+                                   FontFamily="{DynamicResource WidgetBoldFontFamily}"
+                                   FontSize="12"
+                                   FontWeight="{DynamicResource WidgetFontWeight}"
+                                   TextTrimming="CharacterEllipsis"
+                                   Margin="0" />
+                        </DockPanel>
+                        <controls:UsageGraph x:Name="Graph"
+                                               Height="108"
+                                               Margin="0,9,0,0" />
+                        <!-- Min, average and max across the width of the widget: the first at the left, the last at the right, the
+                             second between them. -->
+                        <Grid x:Name="StatsGrid" Margin="2,6,2,0">
+                            <TextBlock x:Name="GraphMin"
+                                       HorizontalAlignment="Left"
+                                       Style="{DynamicResource GlobalFonts}"
+                                       Foreground="{DynamicResource ButtonForeground}"
+                                       FontFamily="{DynamicResource WidgetLabelFontFamily}"
+                                       FontWeight="Normal" />
+                            <TextBlock x:Name="GraphAverage"
+                                       HorizontalAlignment="Center"
+                                       Style="{DynamicResource GlobalFonts}"
+                                       Foreground="{DynamicResource ButtonForeground}"
+                                       FontFamily="{DynamicResource WidgetLabelFontFamily}"
+                                       FontWeight="Normal" />
+                            <TextBlock x:Name="GraphMax"
+                                       HorizontalAlignment="Right"
+                                       Style="{DynamicResource GlobalFonts}"
+                                       Foreground="{DynamicResource ButtonForeground}"
+                                       FontFamily="{DynamicResource WidgetLabelFontFamily}"
+                                       FontWeight="Normal" />
+                        </Grid>
+                        <!-- The disk's popup has a graph for each drive in place of the one above (see LoadDisplay.xaml.cs). -->
+                        <StackPanel x:Name="DrivesPanel" />
+                    </StackPanel>
+                </ContentControl>
+            </Grid>
+        </Grid>
+    </Popup>
+    </Grid>
+</UserControl>

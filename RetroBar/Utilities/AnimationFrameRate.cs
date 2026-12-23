@@ -63,6 +63,13 @@ namespace RetroBar.Utilities
             }
         }
 
+        /// <summary>The refresh rate of one screen (by its device name), or 0 if it can not be told.</summary>
+        public static int Of(string deviceName)
+        {
+            var mode = new DEVMODE { dmSize = (short)Marshal.SizeOf<DEVMODE>() };
+            return EnumDisplaySettings(deviceName, ENUM_CURRENT_SETTINGS, ref mode) ? mode.dmDisplayFrequency : 0;
+        }
+
         /// <summary>The highest refresh rate of the screens, from 60 to 240.</summary>
         public static int Highest()
         {

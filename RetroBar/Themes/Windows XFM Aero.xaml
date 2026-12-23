@@ -547,15 +547,26 @@
                          the bar on half pixels (soft glass, soft text): on for what is in the bar. -->
                     <Grid UseLayoutRounding="True"
                           SnapsToDevicePixels="True">
+                        <!-- The desktop background, blurred (Settings.TaskbarBlur) and/or its top strip (TaskbarWallpaperTop), under the tint. -->
+                        <utilities:TaskbarWallpaper x:Name="BarWallpaper" />
                         <Border x:Name="BarBackdrop" Background="#B80C0C0C" />
+                        <!-- The glass texture setting is how strong the picture of the glass and the streaks over it are; the line along the
+                             bar's edge is not part of it (it is drawn on its own, below). -->
                         <utilities:NineSlice x:Name="BarGlass"
                                             Source="{StaticResource Win7TaskbarImage}"
-                                            Margins="0,2,0,0" />
+                                            Margins="0,2,0,0"
+                                            Part="WithoutEdge"
+                                            Opacity="{Binding Source={x:Static utilities:Settings.Instance}, Path=TaskbarGlassTexture}" />
                         <!-- The sheen of Aero glass over the whole bar (behind what is on it): soft diagonal streaks of light, as on the glass of
                              Windows 7. -->
                         <Rectangle x:Name="BarSheen"
                                    IsHitTestVisible="False"
+                                   Opacity="{Binding Source={x:Static utilities:Settings.Instance}, Path=TaskbarGlassTexture}"
                                    Fill="{StaticResource TaskbarSheenBrush}" />
+                        <utilities:NineSlice x:Name="BarGlassLine"
+                                            Source="{StaticResource Win7TaskbarImage}"
+                                            Margins="0,2,0,0"
+                                            Part="EdgeOnly" />
                         <ContentPresenter Name="Content" />
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -565,6 +576,17 @@
                             <Setter TargetName="BarBackdrop"
                                     Property="Background"
                                     Value="Black" />
+                        </DataTrigger>
+                        <!-- "Transparent taskbar": no blur: the dark tint, as strong as the opacity setting says. (The glass texture - the picture and the
+                             streaks, as strong as the glass texture setting says - and the line along the edge stay.) -->
+                        <DataTrigger Binding="{Binding Source={x:Static utilities:Settings.Instance}, Path=TransparentTaskbar}"
+                                     Value="True">
+                            <Setter TargetName="BarBackdrop"
+                                    Property="Background"
+                                    Value="Black" />
+                            <Setter TargetName="BarBackdrop"
+                                    Property="Opacity"
+                                    Value="{Binding Source={x:Static utilities:Settings.Instance}, Path=TransparentTaskbarOpacity}" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding Path=Orientation, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type Window}}}"
                                      Value="Vertical">
@@ -576,6 +598,12 @@
                                         Property="Source"
                                         Value="{StaticResource Win7TaskbarVertImage}" />
                                 <Setter TargetName="BarGlass"
+                                        Property="Margins"
+                                        Value="2,0,0,0" />
+                                <Setter TargetName="BarGlassLine"
+                                        Property="Source"
+                                        Value="{StaticResource Win7TaskbarVertImage}" />
+                                <Setter TargetName="BarGlassLine"
                                         Property="Margins"
                                         Value="2,0,0,0" />
                             </DataTrigger.Setters>
@@ -674,6 +702,16 @@
                             <Border x:Name="HotGlow" utilities:HotTrackGlow.Enabled="True" Opacity="0" IsHitTestVisible="False" Margin="2" CornerRadius="2" />
                             <ContentPresenter Margin="4,6"
                                               x:Name="Content" />
+                            <!-- The hover glass again, over the progress fill (under it, the fill hid the frame's hover): only while the tab shows a fill. -->
+                            <utilities:NineSlice x:Name="HoverOverFill"
+                                                 IsHitTestVisible="False"
+                                                 Visibility="Collapsed"
+                                                 utilities:MonitorOffset.Tag="TaskFrame"
+                                                 Source="{StaticResource Win7TaskButtonImage}"
+                                                 Margins="3,3,3,3"
+                                                 StateCount="10"
+                                                 State="4"
+                                                 Opacity="{Binding Path=Opacity, ElementName=HoverGlass}" />
                             </Grid>
                         </Grid>
                     </Border>
@@ -694,7 +732,7 @@
                                         <DoubleAnimation Storyboard.TargetName="HoverGlass"
                                                          Storyboard.TargetProperty="Opacity"
                                                          To="1"
-                                                         Duration="0:0:0.1" />
+                                                         Duration="0:0:0.18" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.EnterActions>
@@ -785,6 +823,16 @@
                             <Border x:Name="HotGlow" utilities:HotTrackGlow.Enabled="True" Opacity="0" IsHitTestVisible="False" Margin="2" CornerRadius="2" />
                             <ContentPresenter Margin="4,6"
                                               x:Name="Content" />
+                            <!-- The hover glass again, over the progress fill (under it, the fill hid the frame's hover): only while the tab shows a fill. -->
+                            <utilities:NineSlice x:Name="HoverOverFill"
+                                                 IsHitTestVisible="False"
+                                                 Visibility="Collapsed"
+                                                 utilities:MonitorOffset.Tag="TaskFrame"
+                                                 Source="{StaticResource Win7TaskButtonImage}"
+                                                 Margins="3,3,3,3"
+                                                 StateCount="10"
+                                                 State="4"
+                                                 Opacity="{Binding Path=Opacity, ElementName=HoverGlass}" />
                             </Grid>
                         </Grid>
                     </Border>
@@ -805,7 +853,7 @@
                                         <DoubleAnimation Storyboard.TargetName="HoverGlass"
                                                          Storyboard.TargetProperty="Opacity"
                                                          To="1"
-                                                         Duration="0:0:0.1" />
+                                                         Duration="0:0:0.18" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.EnterActions>
@@ -895,6 +943,16 @@
                             <Border x:Name="HotGlow" utilities:HotTrackGlow.Enabled="True" utilities:HotTrackGlow.FixedColor="#F2B52A" Opacity="0" IsHitTestVisible="False" Margin="2" CornerRadius="2" />
                             <ContentPresenter Margin="4,6"
                                               x:Name="Content" />
+                            <!-- The hover glass again, over the progress fill (under it, the fill hid the frame's hover): only while the tab shows a fill. -->
+                            <utilities:NineSlice x:Name="HoverOverFill"
+                                                 IsHitTestVisible="False"
+                                                 Visibility="Collapsed"
+                                                 utilities:MonitorOffset.Tag="TaskFrame"
+                                                 Source="{StaticResource Win7TaskButtonImage}"
+                                                 Margins="3,3,3,3"
+                                                 StateCount="10"
+                                                 State="4"
+                                                 Opacity="{Binding Path=Opacity, ElementName=HoverGlass}" />
                             </Grid>
                         </Grid>
                     </Border>
@@ -915,7 +973,7 @@
                                         <DoubleAnimation Storyboard.TargetName="HoverGlass"
                                                          Storyboard.TargetProperty="Opacity"
                                                          To="1"
-                                                         Duration="0:0:0.1" />
+                                                         Duration="0:0:0.18" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.EnterActions>
@@ -1201,8 +1259,10 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
+                    <!-- (Not aliased, as every Border is by default: the glyph inside takes the edge mode of what it is in, and was drawn with hard steps.) -->
                     <Border Background="Transparent"
                             Padding="0,1,0,1"
+                            RenderOptions.EdgeMode="Unspecified"
                             Name="ButtonBorder">
                         <Grid>
                             <utilities:NineSlice x:Name="HoverGlass"
@@ -1236,7 +1296,7 @@
                                         <DoubleAnimation Storyboard.TargetName="HoverGlass"
                                                          Storyboard.TargetProperty="Opacity"
                                                          To="1"
-                                                         Duration="0:0:0.1" />
+                                                         Duration="0:0:0.18" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </MultiTrigger.EnterActions>
@@ -1896,7 +1956,7 @@
                                         <DoubleAnimation Storyboard.TargetName="HoverGlass"
                                                          Storyboard.TargetProperty="Opacity"
                                                          To="1"
-                                                         Duration="0:0:0.1" />
+                                                         Duration="0:0:0.18" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.EnterActions>

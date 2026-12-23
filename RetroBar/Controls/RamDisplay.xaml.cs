@@ -317,7 +317,12 @@ namespace RetroBar.Controls
             RamHistory.Sample[] samples = RamHistory.Last();
             if (_percent.HasValue)
             {
-                GraphHeader.Text = $"{Percent(_percent.Value)} · {_usedGb:0.0} / {_totalGb:0.0} GB";
+                // The memory in use (whole gigabytes, to leave room) and the modules' full name: the percentage is on the bar already.
+                string moduleName = BrandLogos.MemoryName();
+                GraphHeader.Text = moduleName != null
+                    ? $"{Math.Round(_usedGb)} GB \u00b7 {moduleName}"
+                    : $"{_usedGb:0.0} / {_totalGb:0.0} GB";
+                GraphBrand.Brand = BrandLogos.ForMemory();
             }
 
             // Each its own text, to be spread across the width: the word in the theme's font, the percentage in Tahoma bold as the others.

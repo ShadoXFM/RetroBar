@@ -351,9 +351,18 @@ namespace RetroBar.Controls
         private double _iconTargetDx, _iconTargetDy;
 
         // The pins' icons, placed by the rule the tabs' icons are (the middle of the frame, whole pixels), land a pixel to the right of the tabs'
-        // on every display (measured: the icon moved a pixel left when its program opened). They had been brought back by a nudge that was worked
-        // out once and lost with a pin made later; this is taken off the place instead.
-        private const double PinIconShiftX = -1;
+        // on a display with a scale that is not a whole number (measured at 125%: the icon moved a pixel left when its program opened). They had been
+        // brought back by a nudge that was worked out once and lost with a pin made later; this is taken off the place instead. On a display at
+        // 100% (or 200%) the rule puts them where the tabs' are, and taking a pixel off there put them a pixel too far left (measured on a second
+        // monitor at 100%: the framed icons 1 px left of the middle of their slot, the pins' 2 px).
+        private double PinIconShiftX
+        {
+            get
+            {
+                double scale = 1 / PixelStep;
+                return Math.Abs(scale - Math.Round(scale)) < 0.01 ? -0.5 : -1;
+            }
+        }
 
         // A tab of the Windows 11 style overlaps the next one by this much (a pixel) of the empty margin the theme gives its button: the gap
         // between the frames is that much less.
@@ -532,7 +541,7 @@ namespace RetroBar.Controls
 
             // Once, until the sizes are worked out again: a pressed launcher has its icon nudged by the theme (down and to the right), and
             // measuring that took the nudge for a place to correct, which moved all the pins up.
-            if (!IconOnly || _alignChecks > 6 || _launchersAligned || _alignPending)
+            if (!IconOnly || _alignChecks > 6 || _launchersAligned || _alignPending || _liftRendering)
             {
                 return;
             }
@@ -616,7 +625,10 @@ namespace RetroBar.Controls
                     double dpiScale = 1 / PixelStep;
                     (double tabArtX, double tabArtY) = TaskButton.ArtCenterOffset(tab.IconOnlyImage.Source, tab.IconOnlyImage.ActualWidth * dpiScale, tab.IconOnlyImage.ActualHeight * dpiScale);
                     double tabCenterX = (tabIcon.Left + tabIcon.Width / 2) * dpiScale + tabArtX;
-                    double tabCenterY = (tabIcon.Top + tabIcon.Height / 2) * dpiScale + tabArtY;
+                    // Where the tab's icon is on the screen (device pixels), not in its slot: on the second display the slot of a pin and the slot of a
+                    // tab are not always the same height (a pixel less, at the start of the PC), and compared slot by slot the pin was left a pixel
+                    // off the tab's icon on the screen, some starts and not others.
+                    double tabCenterY = tab.IconOnlyImage.PointToScreen(new Point(0, 0)).Y + tab.IconOnlyImage.ActualHeight * dpiScale / 2 + tabArtY;
                     bool nudged = false;
                     for (int i = 0; i < TasksList.Items.Count; i++)
                     {
@@ -625,7 +637,8 @@ namespace RetroBar.Controls
                         {
                             Rect pinIcon = pin.ToolbarIcon.TransformToAncestor(slot).TransformBounds(new Rect(0, 0, pin.ToolbarIcon.ActualWidth, pin.ToolbarIcon.ActualHeight));
                             (double pinArtX, double pinArtY) = TaskButton.ArtCenterOffset(pin.ToolbarIcon.Source, pin.ToolbarIcon.ActualWidth * dpiScale, pin.ToolbarIcon.ActualHeight * dpiScale);
-                            double errY = tabCenterY - ((pinIcon.Top + pinIcon.Height / 2) * dpiScale + pinArtY);
+                            double errY = tabCenterY - (pin.ToolbarIcon.PointToScreen(new Point(0, 0)).Y + pin.ToolbarIcon.ActualHeight * dpiScale / 2 + pinArtY);
+
                             // Only up and down: across, the pin puts its icon where its tab puts it (the middle of the frame, whole pixels,
                             // the same rule), and a nudge added to that came and went with the layout, leaving the icon a pixel to the right of
                             // where the tab has it some of the time, which was seen as the icon jumping when the program opened.
@@ -882,6 +895,7 @@ namespace RetroBar.Controls
             RefreshAdjustmentsOnce();
             SetStyles();
             SetTasksCollection();
+            HookHoverLift();
         }
 
         private void SetTasksCollection()
@@ -1202,6 +1216,7 @@ namespace RetroBar.Controls
             // back and forth unloads and loads it): a merged list kept from before was not subscribed to the new view of the windows, and
             // showed a tab only after a pin changed - the program open had no tab, and closed it had.
             ReleasePinnedMerge();
+            UnhookHoverLift();
 
             if (taskbarItems != null)
             {
@@ -1253,7 +1268,9 @@ namespace RetroBar.Controls
         internal void RememberFrame(ApplicationWindow window, NineSlice slice)
         {
             FrameGhost.Snapshot snapshot = FrameGhost.Take(slice, TasksList);
-            if (window != null && snapshot != null)
+            // (Not while the tab is still growing in: a window that opens and closes in a moment left the ghost of a frame a pixel or two wide, which
+            // faded as a bright line at the end of the list.)
+            if (window != null && snapshot != null && snapshot.Bounds.Width >= slice.ActualWidth * 0.9)
             {
                 _frameSnapshots[window] = snapshot;
             }
@@ -1394,6 +1411,12 @@ namespace RetroBar.Controls
             if (Host is null)
                 return; // The state is trashed, but presumably it's just a transition
 
+            // While a tab is carried nothing about the row is worked out again - a number that grows a digit beside it (the network speed, the
+            // temperature) changes the room the tabs have and, with it, their width and margin, which moved the tabs under the carried one. It is
+            // worked out again once the tab has settled (see LiveTabDrag.MarginsReleased).
+            if (_liveDrag?.HoldsListMargin == true)
+                return;
+
             if (Settings.Instance.Edge == AppBarEdge.Left || Settings.Instance.Edge == AppBarEdge.Right)
             {
                 ExtraWidthCount = 0;
@@ -1483,7 +1506,12 @@ namespace RetroBar.Controls
                     slack = Math.Max(slack, Math.Max(0, Math.Floor((AvailableWidth - content) / 2 / PixelStep - 1) * PixelStep));
                 }
 
-                TasksList.Margin = new Thickness(slack, 0, slack, 0);
+                // (Not while a tab is carried: the margin is the carry's then, and the tabs, which stay where they are in the middle of the room it
+                // makes, went to its left edge when this put it back to what it works out; it is worked out again when the carry has put its own back.)
+                if (_liveDrag?.HoldsListMargin != true)
+                {
+                    TasksList.Margin = new Thickness(slack, 0, slack, 0);
+                }
 
                 // A pinned program that is not running takes the room of a tab, so the row does not change size when it starts (and the pins
                 // are no closer together than the tabs are). Its button keeps the width its icon needs, with margins to make up the slot and

@@ -98,11 +98,14 @@ namespace RetroBar.Utilities
             glow.Tag = "attached";
 
             // The glass, in the colour of the icon: over the button's own glass (which is grey), under the icon.
+            // The light is inside the outline of the glass: the sprite's outline is a dark pixel and a white one at each side, and the light stays
+            // off both (two device pixels in), so the outline is white all round and the light does not run over the right edge.
+            double edge = 2.0 / Math.Max(0.5, VisualTreeHelper.GetDpi(glow).DpiScaleX);
             var tint = new Border
             {
                 IsHitTestVisible = false,
                 Opacity = 0,
-                Margin = new Thickness(1),
+                Margin = new Thickness(edge),
                 CornerRadius = new CornerRadius(2),
             };
             // Strongest under the pointer, fading to the sides and the top (it follows the pointer along the button, as the light does).
@@ -112,13 +115,92 @@ namespace RetroBar.Utilities
             tintBrush.GradientStops.Add(new GradientStop(Color.FromArgb(12, 255, 255, 255), 1));
             tint.Background = tintBrush;
 
+            // The light of the pointer, as Windows 7 draws it (Win7Glow): rendered in whole device pixels into a picture that is the tint layer's
+            // background (the gradient above is what it was before, and stays under it for the colour of the light to be read by nothing else).
+            var lightBrush = new ImageBrush { Stretch = Stretch.Fill, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top };
+            RenderOptions.SetBitmapScalingMode(tint, BitmapScalingMode.NearestNeighbor);
+            tint.Background = lightBrush;
+            WriteableBitmap lightBitmap = null;
+            Color lightColor = Colors.Black;
+            double lightX = double.NaN;
+
+            // The relief of the glass (gloss, lines of light and shade; see TabRelief): over the glass sprite, under the light.
+            var relief = new TabRelief { IsHitTestVisible = false, Opacity = 0.85 };
+
+            // Puts the light and the relief on the glass the theme draws, inside its outline (whole device pixels); false when there is no glass yet.
+            bool PlaceOnGlass(DpiScale dpi, out double widthDips, out double heightDips)
+            {
+                widthDips = tint.ActualWidth;
+                heightDips = tint.ActualHeight;
+
+                // The layer can be wider than the glass the theme draws (the frame has its own size and place in the tab, per monitor): the light is
+                // put on the glass, inside its outline, wherever that is - it ran over the outline at the right.
+                if (button.Template?.FindName("HoverGlass", button) is FrameworkElement sprite && sprite.ActualWidth > 0 && sprite.ActualHeight > 0
+                    && tint.Parent is Visual layer)
+                {
+                    try
+                    {
+                        Rect frame = sprite.TransformToVisual(layer).TransformBounds(new Rect(0, 0, sprite.ActualWidth, sprite.ActualHeight));
+                        // In whole device pixels, a pixel more than the outline's two at every side where the frame's edge falls between pixels
+                        // (at 125%, say, the light came out half a pixel over the right edge and the bottom).
+                        double sx = dpi.DpiScaleX, sy = dpi.DpiScaleY;
+                        double left = Math.Ceiling(frame.Left * sx - 0.01) + 2, top = Math.Ceiling(frame.Top * sy - 0.01) + 2;
+                        double right = Math.Floor(frame.Right * sx + 0.01) - 2, bottom = Math.Floor(frame.Bottom * sy + 0.01) - 2;
+                        widthDips = Math.Max(0, (right - left) / sx);
+                        heightDips = Math.Max(0, (bottom - top) / sy);
+                        var place = new Thickness(left / sx, top / sy, 0, 0);
+                        foreach (FrameworkElement target in new FrameworkElement[] { tint, relief })
+                        {
+                            if (target.Margin != place || target.Width != widthDips || target.Height != heightDips)
+                            {
+                                target.HorizontalAlignment = HorizontalAlignment.Left;
+                                target.VerticalAlignment = VerticalAlignment.Top;
+                                target.Margin = place;
+                                target.Width = widthDips;
+                                target.Height = heightDips;
+                            }
+                        }
+
+                        return true;
+                    }
+                    catch (InvalidOperationException)
+                    {
+                    }
+                }
+
+                return false;
+            }
+
+            void RenderLight()
+            {
+                DpiScale dpi = VisualTreeHelper.GetDpi(tint);
+                PlaceOnGlass(dpi, out double widthDips, out double heightDips);
+
+                int w = (int)Math.Round(widthDips * dpi.DpiScaleX);
+                int h = (int)Math.Round(heightDips * dpi.DpiScaleY);
+                if (w < 4 || h < 4)
+                {
+                    return;
+                }
+
+                if (lightBitmap == null || lightBitmap.PixelWidth != w || lightBitmap.PixelHeight != h)
+                {
+                    lightBitmap = new WriteableBitmap(w, h, 96, 96, PixelFormats.Pbgra32, null);
+                    lightBrush.ImageSource = lightBitmap;
+                }
+
+                int x = double.IsNaN(lightX) ? w / 2 : (int)Math.Round(Math.Max(0, Math.Min(w, lightX * dpi.DpiScaleX)));
+                byte[] pixels = Win7Glow.Render(w, h, x, lightColor, Win7Glow.HoverAlpha, dpi.DpiScaleX);
+                lightBitmap.WritePixels(new Int32Rect(0, 0, w, h), pixels, w * 4, 0);
+            }
+
             // The colour of a program that has just started: stronger than the one under the pointer, over the bright glass of the new tab so
             // that the glass is seen in the colour from its first moment, and going on its own whether or not the pointer is over it yet.
             var flash = new Border
             {
                 IsHitTestVisible = false,
                 Opacity = 0,
-                Margin = new Thickness(1),
+                Margin = new Thickness(edge),
                 CornerRadius = new CornerRadius(2),
             };
             var flashBrush = new LinearGradientBrush { StartPoint = new Point(0.5, 0), EndPoint = new Point(0.5, 1) };
@@ -132,17 +214,28 @@ namespace RetroBar.Utilities
             brush.GradientStops.Add(new GradientStop(Color.FromArgb(140, 255, 255, 255), 0));
             brush.GradientStops.Add(new GradientStop(Color.FromArgb(95, 255, 255, 255), 0.4));
             brush.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), 1));
-            glow.Background = brush;
+            glow.Background = null;
             if (glow.Parent is Panel tintPanel)
             {
+                tintPanel.Children.Insert(tintPanel.Children.IndexOf(glow), relief);
                 tintPanel.Children.Insert(tintPanel.Children.IndexOf(glow), tint);
+                void Place() => PlaceOnGlass(VisualTreeHelper.GetDpi(relief), out _, out _);
+                tintPanel.SizeChanged += (s2, e2) => Place();
+                tintPanel.Dispatcher.BeginInvoke(new Action(Place), System.Windows.Threading.DispatcherPriority.Loaded);
                 tintPanel.Children.Insert(tintPanel.Children.IndexOf(glow), flash);
             }
 
             void Recolor()
             {
                 Color color = GetFixedColor(glow) ?? IconColor(button);
+                lightColor = GetFixedColor(glow) ?? Win7IconColor(button);
                 Color light = Lighter(color, 0.12);
+                // The colour that goes over the glass (the glass's own light shows through it, and it is nearer white than the icon's colour).
+                if (GetFixedColor(glow) == null)
+                {
+                    color = Lighter(color, 0.38);
+                }
+
                 // Under the pointer the glass is only a little in the colour (the grey glass of the tab shows, as in Windows 7): the colour is
                 // mostly the light at the bottom edge.
                 tintBrush.GradientStops[0].Color = Color.FromArgb(160, color.R, color.G, color.B);
@@ -154,6 +247,7 @@ namespace RetroBar.Utilities
                 brush.GradientStops[0].Color = Color.FromArgb(140, 255, 255, 255);
                 brush.GradientStops[1].Color = Color.FromArgb(135, light.R, light.G, light.B);
                 brush.GradientStops[2].Color = Color.FromArgb(0, light.R, light.G, light.B);
+                RenderLight();
             }
 
             void Follow(MouseEventArgs args)
@@ -169,6 +263,12 @@ namespace RetroBar.Utilities
                 brush.GradientOrigin = new Point(x, 1.0);
                 tintBrush.Center = new Point(x, 0.85);
                 tintBrush.GradientOrigin = new Point(x, 0.85);
+                double at = args.GetPosition(tint).X;
+                if (double.IsNaN(lightX) || Math.Abs(at - lightX) >= 0.4)
+                {
+                    lightX = at;
+                    RenderLight();
+                }
             }
 
             // Whether the light is up for the pointer. While the pointer is on the tab's preview, that window takes the mouse input and WPF
@@ -186,8 +286,10 @@ namespace RetroBar.Utilities
                     Follow(args);
                 }
 
-                tint.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromSeconds(0.1)));
-                glow.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromSeconds(0.1)));
+                // (The glass and the light come up together, a little slower than the first 0.1 s.)
+                tint.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromSeconds(0.18)));
+                glow.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromSeconds(0.18)));
+                relief.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromSeconds(0.18)));
                 watch.Start();
             }
 
@@ -199,6 +301,7 @@ namespace RetroBar.Utilities
                 // The colour goes in a moment.
                 tint.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, TimeSpan.FromSeconds(0.22)));
                 glow.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, TimeSpan.FromSeconds(0.16)));
+                relief.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.85, TimeSpan.FromSeconds(0.22)));
             }
 
             watch.Tick += (s, args) =>
@@ -382,9 +485,79 @@ namespace RetroBar.Utilities
 
         // The colour the button's icon is: what most of it is (the hue that most of its seen pixels have), kept bright and strong enough to
         // show as the colour of glass. Of the icon the button shows, not the window's own small one that a tab keeps hidden under it.
-        private static Color IconColor(DependencyObject button)
+        /// <summary>The colour of the icon an element shows (or of the first icon in it): see IconColor.</summary>
+        internal static Color IconColorOf(DependencyObject element) => IconColor(element);
+
+        /// <summary>The colour a picture is (what most of it is), as the icons' is.</summary>
+        internal static Color ColorOfSource(BitmapSource source)
+        {
+            if (ColorCache.TryGetValue(source, out object cached) && cached is Color known)
+            {
+                return known;
+            }
+
+            Color color = Dominant(source);
+            try
+            {
+                ColorCache.Add(source, color);
+            }
+            catch (ArgumentException)
+            {
+            }
+
+            return color;
+        }
+
+        private static readonly ConditionalWeakTable<ImageSource, object> Win7ColorCache = new();
+
+        /// <summary>The colour of the button's icon as Windows 7 takes it (Win7Glow.DominantColor): black for an icon with no colour of its own.</summary>
+        private static Color Win7IconColor(DependencyObject button)
+        {
+            Image image = FindIconImage(button);
+            if (image?.Source is not BitmapSource source)
+            {
+                return Colors.Black;
+            }
+
+            if (Win7ColorCache.TryGetValue(source, out object cached) && cached is Color known)
+            {
+                return known;
+            }
+
+            Color color = Win7Glow.DominantColor(source) ?? Colors.Black;
+            try
+            {
+                Win7ColorCache.Add(source, color);
+            }
+            catch (ArgumentException)
+            {
+            }
+
+            return color;
+        }
+
+        private static Image FindIconImage(DependencyObject button)
         {
             Image best = null;
+            double bestArea = 0;
+            DependencyObject up = button;
+            while (up != null && up is not RetroBar.Controls.TaskButton)
+            {
+                up = VisualTreeHelper.GetParent(up);
+            }
+
+            if (up is RetroBar.Controls.TaskButton tab && tab.IconOnlyImage.Source != null && tab.IconOnlyImage.Visibility == Visibility.Visible)
+            {
+                return tab.IconOnlyImage;
+            }
+
+            Find(button, ref best, ref bestArea);
+            return best;
+        }
+
+        private static Color IconColor(DependencyObject button)
+        {
+            Image best = button as Image; // (the icon itself, as the pin's glow gives it: it has no image under it to find)
             double bestArea = 0;
 
             // A tab shows its icon in an image of its own over the button, not in the button's template: that one first.
@@ -398,7 +571,7 @@ namespace RetroBar.Utilities
             {
                 best = tab.IconOnlyImage;
             }
-            else
+            else if (best == null)
             {
                 Find(button, ref best, ref bestArea);
             }

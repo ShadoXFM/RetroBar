@@ -5,6 +5,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
 
 namespace RetroBar.Controls
 {
@@ -64,7 +67,8 @@ namespace RetroBar.Controls
 
         private void PlaceIcon()
         {
-            if (!Stretched || !IsLoaded || ToolbarIcon.Source == null || double.IsNaN(IconTarget.X))
+            // (Where the icon is measured on the screen: not while it is raised, which would be taken for a place to correct.)
+            if (!Stretched || !IsLoaded || ToolbarIcon.Source == null || double.IsNaN(IconTarget.X) || IconLifted)
             {
                 return;
             }
@@ -180,6 +184,123 @@ namespace RetroBar.Controls
 
         private Canvas _iconCanvas;
 
+        // The reflection of the icon on the glass under it, as a tab's icon has (see TaskButton.UpdateIconReflection): a picture made for the room
+        // there is, in the canvas the icon is in (which does not cut what is outside it) under the icon.
+        private Image _reflection;
+
+        private Image Reflection => _reflection ??= new Image
+        {
+            Stretch = Stretch.Fill,
+            IsHitTestVisible = false,
+            UseLayoutRounding = true,
+            SnapsToDevicePixels = true,
+            Visibility = Visibility.Collapsed,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+
+        private void UpdateReflection()
+        {
+            if (_reflection == null)
+            {
+                return;
+            }
+
+            try
+            {
+                if (!Stretched || !Settings.Instance.TabIconReflection || !IsLoaded || !ToolbarIcon.IsVisible || ToolbarIcon.Source is not BitmapSource art
+                    || ToolbarIcon.ActualWidth <= 0 || ToolbarIcon.ActualHeight <= 0 || _iconCanvas == null || !ReferenceEquals(LauncherButton.Content, _iconCanvas))
+                {
+                    _reflection.Visibility = Visibility.Collapsed;
+                    return;
+                }
+
+                double dpi = VisualTreeHelper.GetDpi(this).DpiScaleY;
+                double px = 1 / (dpi > 0 ? dpi : 1);
+                Rect icon = ToolbarIcon.TransformToVisual(_iconCanvas).TransformBounds(new Rect(0, 0, ToolbarIcon.ActualWidth, ToolbarIcon.ActualHeight));
+                double pad = TaskButton.EmptyFootFraction(art) * icon.Height;
+                double top = icon.Bottom - pad;
+                double visible = icon.Height + pad;
+                if (LauncherButton.Template?.FindName("ButtonRightBottomBorder", LauncherButton) is FrameworkElement box && box.ActualHeight > 0)
+                {
+                    Rect glass = box.TransformToVisual(_iconCanvas).TransformBounds(new Rect(0, 0, box.ActualWidth, box.ActualHeight));
+                    visible = Math.Min(visible, glass.Bottom - 2 * px - top);
+                }
+
+                double height = Math.Min(visible, icon.Height);
+                if (height <= px || icon.Height <= 0)
+                {
+                    _reflection.Visibility = Visibility.Collapsed;
+                    return;
+                }
+
+                _reflection.Source = TaskButton.ReflectionOf(art, height / icon.Height);
+                var place = new Thickness(icon.Left, top, 0, 0);
+                if (_reflection.Margin != place)
+                {
+                    _reflection.Margin = place;
+                }
+
+                if (_reflection.Width != icon.Width || _reflection.Height != height)
+                {
+                    _reflection.Width = icon.Width;
+                    _reflection.Height = height;
+                }
+
+                _reflection.Visibility = _reflection.Source == null ? Visibility.Collapsed : Visibility.Visible;
+            }
+            catch (InvalidOperationException)
+            {
+                _reflection.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        internal bool IconLifted => _liftGroup != null && _iconCanvas != null && ReferenceEquals(_iconCanvas.RenderTransform, _liftGroup);
+
+        private TransformGroup _liftGroup;
+        private TranslateTransform _liftMove;
+        private ScaleTransform _liftScale;
+
+        /// <summary>Raises the icon (0 = at rest, 1 = as far as it goes) as the mouse comes near it (see TaskList.HoverLift.cs).</summary>
+        internal void SetIconLift(double factor)
+        {
+            if (_iconCanvas == null)
+            {
+                return;
+            }
+
+            if (!Stretched || !ReferenceEquals(LauncherButton.Content, _iconCanvas) || factor <= 0.001 || ToolbarIcon.ActualWidth <= 0)
+            {
+                if (_liftGroup != null && ReferenceEquals(_iconCanvas.RenderTransform, _liftGroup))
+                {
+                    _iconCanvas.ClearValue(RenderTransformProperty);
+                }
+
+                return;
+            }
+
+            if (_liftGroup == null)
+            {
+                _liftScale = new ScaleTransform(1, 1);
+                _liftMove = new TranslateTransform();
+                _liftGroup = new TransformGroup();
+                _liftGroup.Children.Add(_liftScale);
+                _liftGroup.Children.Add(_liftMove);
+            }
+
+            if (!ReferenceEquals(_iconCanvas.RenderTransform, _liftGroup))
+            {
+                _iconCanvas.RenderTransform = _liftGroup;
+            }
+
+            // The canvas has no size of its own: the scale is about the middle of the icon.
+            Point middle = ToolbarIcon.TransformToVisual(_iconCanvas).Transform(new Point(ToolbarIcon.ActualWidth / 2, ToolbarIcon.ActualHeight / 2));
+            _liftScale.CenterX = middle.X;
+            _liftScale.CenterY = middle.Y;
+            _liftScale.ScaleX = _liftScale.ScaleY = 1 + TaskButton.HoverLiftScale * factor;
+            _liftMove.Y = -TaskButton.HoverLiftRise * factor;
+        }
+
         private void ApplyStretched()
         {
             if (Stretched)
@@ -199,6 +320,7 @@ namespace RetroBar.Controls
                     LauncherButton.Content = null;
                     _iconCanvas ??= new Canvas();
                     _iconCanvas.Children.Clear();
+                    _iconCanvas.Children.Add(Reflection);
                     _iconCanvas.Children.Add(ToolbarIcon);
                     LauncherButton.Content = _iconCanvas;
                 }
@@ -263,7 +385,55 @@ namespace RetroBar.Controls
             {
                 LayoutUpdated -= ToolbarButton_OnLayoutUpdated;
                 pressedDescriptor.RemoveValueChanged(LauncherButton, ToolbarButton_OnPressedChanged);
+                ToolbarIcon.Effect = null;
             };
+
+            LauncherButton.MouseEnter += (s, e) => SetIconGlow(true);
+            LauncherButton.MouseLeave += (s, e) => SetIconGlow(false);
+        }
+
+        // The icon of a pin glows a little while the pointer is over it (in the tab's accent colour: the colour the icon mostly is), coming up quickly and going
+        // more quickly still. The effect is on the icon only while it glows.
+        private const double IconGlowOpacity = 0.7;
+        private const double IconGlowRadius = 9;
+
+        private void SetIconGlow(bool on)
+        {
+            if (!Stretched)
+            {
+                on = false;
+            }
+
+            if (on)
+            {
+                if (ToolbarIcon.Effect is not DropShadowEffect glow)
+                {
+                    Color color = Utilities.HotTrackGlow.IconColorOf(ToolbarIcon);
+                    glow = new DropShadowEffect
+                    {
+                        Color = color,
+                        BlurRadius = IconGlowRadius,
+                        ShadowDepth = 0,
+                        Opacity = 0,
+                        RenderingBias = RenderingBias.Performance,
+                    };
+                    ToolbarIcon.Effect = glow;
+                }
+
+                glow.BeginAnimation(DropShadowEffect.OpacityProperty, new DoubleAnimation(IconGlowOpacity, TimeSpan.FromMilliseconds(180)));
+            }
+            else if (ToolbarIcon.Effect is DropShadowEffect glow)
+            {
+                var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(110));
+                fade.Completed += (s, e) =>
+                {
+                    if (!LauncherButton.IsMouseOver && ToolbarIcon.Effect is DropShadowEffect current && current.Opacity <= 0.001)
+                    {
+                        ToolbarIcon.Effect = null;
+                    }
+                };
+                glow.BeginAnimation(DropShadowEffect.OpacityProperty, fade);
+            }
         }
 
         // The hover glass of Windows 7 (the picture's state 8) is not drawn as the frame of a tab is: the frame has a dark pixel and a bright one at
@@ -285,9 +455,17 @@ namespace RetroBar.Controls
             }
         }
 
-        private void ToolbarButton_OnLayoutUpdated(object sender, EventArgs e) => PlaceIcon();
+        private void ToolbarButton_OnLayoutUpdated(object sender, EventArgs e)
+        {
+            PlaceIcon();
+            UpdateReflection();
+        }
 
-        private void ToolbarButton_OnPressedChanged(object sender, EventArgs e) => PlaceIcon();
+        private void ToolbarButton_OnPressedChanged(object sender, EventArgs e)
+        {
+            PlaceIcon();
+            UpdateReflection();
+        }
 
         private void setIconBinding(string forcedPath = null)
         {

@@ -65,7 +65,10 @@ A tag that is chosen by a state has variants: `Playing` (media is playing), `NoC
 | `CpuSparkline` | `Controls/CpuTempDisplay.xaml` |  |
 | `CpuTemp` | `Controls/CpuTempDisplay.xaml` |  |
 | `CpuTempChip` | `Controls/CpuTempDisplay.xaml` |  |
+| `DiskIcon` | `Controls/LoadDisplay.xaml.cs` |  |
+| `GpuIcon` | `Controls/LoadDisplay.xaml.cs` |  |
 | `HoverFill` | `Themes/System.xaml` |  |
+| `LoadPanel` | `Controls/LoadDisplay.xaml` |  |
 | `MediaAlbumArt` | `Controls/MediaPlayer.xaml`, `Controls/MediaPlayer.xaml.cs` |  |
 | `MediaButtonNext` | `Controls/MediaPlayer.xaml.cs` |  |
 | `MediaButtonNextSpacer` | `Controls/MediaPlayer.xaml` |  |
@@ -107,8 +110,8 @@ A tag that is chosen by a state has variants: `Playing` (media is playing), `NoC
 | `QuickLaunchToolbar` | `Taskbar.xaml` |  |
 | `RamChip` | `Controls/RamDisplay.xaml` | `RamChipNoCpuTemp` |
 | `RamChipNoCpuTemp` | `Controls/RamDisplay.xaml` |  |
-| `RamSparkline` | `Controls/RamDisplay.xaml` |  |
-| `RamText` | `Controls/RamDisplay.xaml` |  |
+| `RamSparkline` | `Controls/LoadDisplay.xaml`, `Controls/RamDisplay.xaml` |  |
+| `RamText` | `Controls/LoadDisplay.xaml`, `Controls/RamDisplay.xaml` |  |
 | `StartButtonBox` | `Controls/StartButton.xaml` |  |
 | `StartIcon` | `Controls/StartButton.xaml` |  |
 | `StartLabel` | `Controls/StartButton.xaml` |  |

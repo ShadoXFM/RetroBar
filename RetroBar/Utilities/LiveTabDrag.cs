@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 
 namespace RetroBar.Utilities
 {
@@ -252,6 +253,7 @@ namespace RetroBar.Utilities
                         ((FrameworkElement)_list).Margin = new Thickness(listMargin.Left + extraLeft, listMargin.Top, listMargin.Right + extraRight, listMargin.Bottom);
                         _unclipped = FindChild<ScrollContentPresenter>(viewer);
                         viewer.UpdateLayout();
+                        Diag($"widened by {extraLeft}/{extraRight} (room {roomLeft:0.#}..{roomRight:0.#}, now {now.Left:0.#}..{now.Right:0.#}, presenter={_unclipped != null})");
                     }
                 }
             }
@@ -262,6 +264,26 @@ namespace RetroBar.Utilities
 
         private ScrollViewer _viewer;
         private object _viewerMargin, _listMargin;
+
+        /// <summary>True while the margins of the list and its viewport are changed to show the carried tab (from the start of the carry until the tab
+        /// has settled): the list's own layout must not put its margin back to what it works out meanwhile, which moved every tab.</summary>
+        internal bool HoldsListMargin => _unclipped != null;
+
+        /// <summary>Raised when the margins are put back: what the list's layout skipped meanwhile is worked out again.</summary>
+        internal event Action MarginsReleased;
+
+        // A line in %TEMP%etrobar-tabdrag.txt for each step that changes the list's margins (to see what a drag that leaves the tabs shifted did).
+        private void Diag(string what)
+        {
+            try
+            {
+                string margins = FindViewer(_list) is ScrollViewer viewer ? $"viewer={viewer.Margin} list={((FrameworkElement)_list).Margin} viewerW={viewer.ActualWidth:0.##} listW={((FrameworkElement)_list).ActualWidth:0.##}" : "no viewer";
+                System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "retrobar-tabdrag.txt"), $"{DateTime.Now:HH:mm:ss.fff} {what} {margins}{Environment.NewLine}");
+            }
+            catch (Exception)
+            {
+            }
+        }
 
         private void RestoreClip()
         {
@@ -290,6 +312,8 @@ namespace RetroBar.Utilities
 
             _unclipped = null;
             _viewer = null;
+            Diag("margins put back");
+            MarginsReleased?.Invoke();
         }
 
         private static T FindChild<T>(DependencyObject parent) where T : DependencyObject
@@ -447,11 +471,46 @@ namespace RetroBar.Utilities
             }
 
             _dragging = true;
+            _watchLeft = double.NaN;
+            _watchLines = 0;
             return true;
+        }
+
+        // For the log: where the first tab is laid out on the screen (its own slide taken off), at the start of the carry and as it goes.
+        private double _watchLeft = double.NaN;
+        private int _watchLines;
+
+        private void Watch(string when)
+        {
+            try
+            {
+                if (_containers == null || _containers.Count == 0 || _transforms == null || Window.GetWindow(_list) is not Window window)
+                {
+                    return;
+                }
+
+                double left = _containers[0].TransformToAncestor(window).Transform(new Point(0, 0)).X - _transforms[0].X;
+                string lefts = string.Join(",", _containers.ConvertAll(c => (c.TransformToAncestor(window).Transform(new Point(0, 0)).X).ToString("0.#")));
+                if (double.IsNaN(_watchLeft))
+                {
+                    _watchLeft = left;
+                    Diag($"{when}: first tab at {left:0.##}, tabs at [{lefts}], offsets [{string.Join(",", _lefts)}]");
+                }
+                else if (Math.Abs(left - _watchLeft) > 0.5 && _watchLines < 12)
+                {
+                    _watchLines++;
+                    Diag($"{when}: the tabs MOVED from {_watchLeft:0.##} to {left:0.##}, tabs at [{lefts}], items={_list.Items.Count}/{_containers.Count}");
+                    _watchLeft = left;
+                }
+            }
+            catch (Exception)
+            {
+            }
         }
 
         private void Update(double pointerX)
         {
+            Watch("carry");
             int count = _containers.Count;
             int g = _grabbedIndex;
             double dpi = VisualTreeHelper.GetDpi(_list).DpiScaleX;
@@ -616,6 +675,21 @@ namespace RetroBar.Utilities
             _grabbed = null;
             _item = null;
             _initialShifted = false;
+
+            // The margins that were changed to show the carried tab are put back when its slide ends; if that never comes (the tabs were made again
+            // meanwhile, and the slide's own end went with them) they are put back here, a moment later, so the tabs are not left shifted.
+            var safety = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(700) };
+            safety.Tick += (s, e) =>
+            {
+                safety.Stop();
+                if (!_dragging && _unclipped != null)
+                {
+                    Diag("put back by the safety net");
+                    RestoreClip();
+                }
+            };
+            safety.Start();
+            Diag($"drag finished (commit={commit}, intact={intact}, target={_target}, grabbed={g})");
         }
 
         private static ScrollViewer FindViewer(DependencyObject from)
@@ -690,6 +764,9 @@ namespace RetroBar.Utilities
                 };
                 RenderOptions.SetBitmapScalingMode(_visual, BitmapScalingMode.NearestNeighbor);
                 AddVisualChild(_visual);
+                // The reflection over the tab goes with it (its colour is that of the tab's own picture).
+                TaskbarReflection.SetColorSource(_visual, _visual);
+                TaskbarReflection.SetEnabled(_visual, true);
             }
 
             public void MoveTo(double x)

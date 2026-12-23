@@ -41,7 +41,7 @@
                        Foreground="{DynamicResource ClockForeground}" />
         </StackPanel>
         <controls:Sparkline x:Name="NetworkGraphLine"
-                            Width="24"
+                            Width="18"
                             Height="10"
                             Margin="3,0,2,2"
                             VerticalAlignment="Center"
@@ -113,31 +113,59 @@
                                        FontFamily="{DynamicResource WidgetBoldFontFamily}" FontWeight="{DynamicResource WidgetFontWeight}" />
                         </Grid>
                         <utilities:MenuSeparatorLine Margin="0,5,0,3" />
-                        <TextBlock Text="{DynamicResource network_total_values}"
+                        <!-- The speed test: its last result (or its progress). -->
+                        <Grid Margin="2,0,2,3">
+                            <TextBlock Text="{DynamicResource network_speedtest}"
+                                       Style="{DynamicResource GlobalFonts}"
+                                       Foreground="{DynamicResource ButtonForeground}"
+                                       Opacity="0.75"
+                                       VerticalAlignment="Center" />
+                            <!-- Runs the test (see SpeedTest); the result and the progress are in the rows under it. -->
+                            <Border x:Name="SpeedTestButton"
+                                    HorizontalAlignment="Right"
+                                    Background="Transparent"
+                                    Cursor="Hand"
+                                    Padding="6,1,2,1"
+                                    MouseLeftButtonUp="SpeedTestButton_OnMouseLeftButtonUp"
+                                    MouseEnter="SpeedTestButton_OnMouseEnter"
+                                    MouseLeave="SpeedTestButton_OnMouseLeave">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="SpeedTestGlyph"
+                                               Text="&#xEC4A;"
+                                               FontFamily="Segoe MDL2 Assets"
+                                               FontSize="12"
+                                               Margin="0,1,5,0"
+                                               VerticalAlignment="Center"
+                                               Foreground="{DynamicResource ButtonForeground}" />
+                                    <TextBlock x:Name="SpeedTestButtonText"
+                                               Text="{DynamicResource network_speedtest_start}"
+                                               Style="{DynamicResource GlobalFonts}"
+                                               Foreground="{DynamicResource ButtonForeground}"
+                                               FontFamily="{DynamicResource WidgetBoldFontFamily}"
+                                               FontWeight="{DynamicResource WidgetFontWeight}" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                        <Grid Margin="2,1,2,1">
+                            <TextBlock Text="{DynamicResource network_download_speed}" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}" />
+                            <TextBlock x:Name="SpeedTestDownValue" HorizontalAlignment="Right" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}"
+                                       FontFamily="{DynamicResource WidgetBoldFontFamily}" FontWeight="{DynamicResource WidgetFontWeight}" />
+                        </Grid>
+                        <Grid Margin="2,1,2,1">
+                            <TextBlock Text="{DynamicResource network_upload_speed}" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}" />
+                            <TextBlock x:Name="SpeedTestUpValue" HorizontalAlignment="Right" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}"
+                                       FontFamily="{DynamicResource WidgetBoldFontFamily}" FontWeight="{DynamicResource WidgetFontWeight}" />
+                        </Grid>
+                        <Grid Margin="2,1,2,1">
+                            <TextBlock Text="{DynamicResource network_latency}" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}" />
+                            <TextBlock x:Name="SpeedTestLatencyValue" HorizontalAlignment="Right" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}"
+                                       FontFamily="{DynamicResource WidgetBoldFontFamily}" FontWeight="{DynamicResource WidgetFontWeight}" />
+                        </Grid>
+                        <TextBlock x:Name="SpeedTestStatus"
                                    Style="{DynamicResource GlobalFonts}"
                                    Foreground="{DynamicResource ButtonForeground}"
-                                   Opacity="0.75"
-                                   Margin="2,0,2,3" />
-                        <Grid Margin="2,1,2,1">
-                            <TextBlock Text="{DynamicResource network_packets_sent}" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}" />
-                            <TextBlock x:Name="PacketsSentValue" HorizontalAlignment="Right" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}"
-                                       FontFamily="{DynamicResource WidgetBoldFontFamily}" FontWeight="{DynamicResource WidgetFontWeight}" />
-                        </Grid>
-                        <Grid Margin="2,1,2,1">
-                            <TextBlock Text="{DynamicResource network_packets_received}" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}" />
-                            <TextBlock x:Name="PacketsReceivedValue" HorizontalAlignment="Right" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}"
-                                       FontFamily="{DynamicResource WidgetBoldFontFamily}" FontWeight="{DynamicResource WidgetFontWeight}" />
-                        </Grid>
-                        <Grid Margin="2,1,2,1">
-                            <TextBlock Text="{DynamicResource network_bytes_sent}" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}" />
-                            <TextBlock x:Name="BytesSentValue" HorizontalAlignment="Right" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}"
-                                       FontFamily="{DynamicResource WidgetBoldFontFamily}" FontWeight="{DynamicResource WidgetFontWeight}" />
-                        </Grid>
-                        <Grid Margin="2,1,2,1">
-                            <TextBlock Text="{DynamicResource network_bytes_received}" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}" />
-                            <TextBlock x:Name="BytesReceivedValue" HorizontalAlignment="Right" Style="{DynamicResource GlobalFonts}" Foreground="{DynamicResource ButtonForeground}"
-                                       FontFamily="{DynamicResource WidgetBoldFontFamily}" FontWeight="{DynamicResource WidgetFontWeight}" />
-                        </Grid>
+                                   Opacity="0.6"
+                                   Margin="2,2,2,0" />
                         <utilities:MenuSeparatorLine Margin="0,5,0,3" />
                         <TextBlock x:Name="GraphTitle"
                                    Style="{DynamicResource GlobalFonts}"

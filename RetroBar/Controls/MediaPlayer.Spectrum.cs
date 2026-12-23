@@ -44,6 +44,11 @@ namespace RetroBar.Controls
         // The most common colour of the cover art, for a gradient on the spectrum's bars: for Spotify's art only, none for any other player.
         private Color? _seekAccentColor;
 
+        // The colour of each part of the cover (3 by 3), for the halo of the popup; null for a track that is not Spotify's.
+        private Color?[,] _seekHaloParts;
+        private const int HaloColumns = 3;
+        private const int HaloRows = 3;
+
         private ImageSource _seekAccentSource;
 
         // Spotify's own app, and Spotifast (another client of the same service, with its own media session and the same tracks).
@@ -56,11 +61,14 @@ namespace RetroBar.Controls
             {
                 _seekAccentSource = null;
                 _seekAccentColor = null;
+                _seekHaloParts = null;
             }
             else if (!ReferenceEquals(art, _seekAccentSource))
             {
                 _seekAccentSource = art;
                 _seekAccentColor = CoverColor.Vibrant(art);
+                _seekHaloParts = CoverColor.Parts(art, HaloColumns, HaloRows);
+                _seekHaloFresh = true;
             }
 
             ApplySeekSpectrumFill();
@@ -110,6 +118,118 @@ namespace RetroBar.Controls
 
             ApplyVuMeterFill();
             ApplyLyricsColor();
+            ApplySeekHalo();
+        }
+
+        // The halo of a Spotify track in the popup: a light in the cover's colour over the whole popup, from the cover (see SeekHalo), fading
+        // out before its edges. (It was a glow all round the cover as well - the shadow effect of the picture, in the colour - but that is a
+        // rectangle, and its outline showed as a sharp corner where it met the frame's.) The cover keeps the black shadow it has for every player.
+        private bool _seekHaloFresh;
+        private bool _seekHaloWatching;
+
+        private void ApplySeekHalo()
+        {
+            // The light is laid out by where the cover ends in the popup, which changes when the lyrics come (the popup grows): once more then.
+            if (!_seekHaloWatching)
+            {
+                _seekHaloWatching = true;
+                SeekHalo.SizeChanged += (s, e) =>
+                {
+                    if (_seekAccentColor != null && e.HeightChanged)
+                    {
+                        ApplySeekHalo();
+                    }
+                };
+            }
+
+            if (_seekAccentColor is Color accent)
+            {
+                // The light is the cover's own: each part of the cover lights the part of the popup under it, in its own colour (the cover's
+                // main colour where a part has none), so it is not one colour but the cover's colours, spread and softened.
+                var drawing = new DrawingGroup();
+                // The cover is the top of the popup: its height as a share of the popup's.
+                double share = 0.58;
+                if (SeekAlbumArtImage.ActualHeight > 0 && SeekHalo.ActualHeight > 0)
+                {
+                    share = Math.Clamp((SeekAlbumArtImage.ActualHeight + 22) / SeekHalo.ActualHeight, 0.3, 0.9);
+                }
+
+                double noLyrics = Math.Clamp((share - 0.6) / 0.2, 0, 1);
+                for (int column = 0; column < HaloColumns; column++)
+                {
+                    for (int row = 0; row < HaloRows; row++)
+                    {
+                        // The row at the foot of the cover reaches under it: with no lyrics there is only the title and the controls there, and
+                        // the light that was meant for the lyrics sat right under the cover, so it is a good deal less, and does not reach as far.
+                        bool foot = row == HaloRows - 1;
+                        double rowStrength = foot ? 0.7 - 0.3 * noLyrics : 1;
+                        double rowReach = foot ? 1 - 0.1 * noLyrics : 1;
+                        Color part = _seekHaloParts?[column, row] ?? accent;
+                        var light = new RadialGradientBrush();
+                        light.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(104 * rowStrength), part.R, part.G, part.B), 0));
+                        light.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(48 * rowStrength), part.R, part.G, part.B), 0.5));
+                        light.GradientStops.Add(new GradientStop(Color.FromArgb(0, part.R, part.G, part.B), 1));
+                        light.Freeze();
+                        double x = (column + 0.5) / HaloColumns;
+                        double y = (row + 0.5) / HaloRows * share;
+                        drawing.Children.Add(new GeometryDrawing(light, null, new EllipseGeometry(new Point(x, y), 0.66, (0.42 * share + 0.14) * rowReach)));
+                    }
+                }
+
+                // And the lower part of the popup (under the cover: the lyrics, the title, the controls) is lit by the foot of the cover, in the same
+                // colours column by column, so the light is there as far down as the popup goes.
+                double footAlpha = 22 + 4 * noLyrics;
+                for (int column = 0; column < HaloColumns; column++)
+                {
+                    Color part = _seekHaloParts?[column, HaloRows - 1] ?? accent;
+                    var light = new RadialGradientBrush();
+                    light.GradientStops.Add(new GradientStop(Color.FromArgb((byte)footAlpha, part.R, part.G, part.B), 0));
+                    light.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(footAlpha * 0.45), part.R, part.G, part.B), 0.55));
+                    light.GradientStops.Add(new GradientStop(Color.FromArgb(0, part.R, part.G, part.B), 1));
+                    light.Freeze();
+                    drawing.Children.Add(new GeometryDrawing(light, null, new EllipseGeometry(new Point((column + 0.5) / HaloColumns, share + (1 - share) * (0.3 - 0.1 * noLyrics)), 0.72, ((1 - share) * 0.8 + 0.06) * (1 - 0.15 * noLyrics))));
+                }
+
+                // The unit square of the brush is the popup's frame; nothing is drawn outside it.
+                drawing.ClipGeometry = new RectangleGeometry(new Rect(0, 0, 1, 1));
+                drawing.Freeze();
+                var wash = new DrawingBrush(drawing)
+                {
+                    Viewbox = new Rect(0, 0, 1, 1),
+                    ViewboxUnits = BrushMappingMode.Absolute,
+                    Stretch = Stretch.Fill,
+                };
+                wash.Freeze();
+                SeekHalo.Background = wash;
+
+                // Fading out before the edges of the frame (and its corners), whatever the colours at them.
+                var fade = new RadialGradientBrush
+                {
+                    Center = new Point(0.5, share * 0.45),
+                    GradientOrigin = new Point(0.5, share * 0.45),
+                    RadiusX = 1.15,
+                    RadiusY = 0.78 + Math.Max(0, share - 0.55) * 0.1,
+                };
+                fade.GradientStops.Add(new GradientStop(Colors.Black, 0));
+                fade.GradientStops.Add(new GradientStop(Colors.Black, 0.4));
+                fade.GradientStops.Add(new GradientStop(Colors.Transparent, 1));
+                fade.Freeze();
+                SeekHalo.OpacityMask = fade;
+
+                // A new cover's light comes up (it is not a cut from one to the other); the same cover's does not move.
+                if (_seekHaloFresh || SeekHalo.Opacity < 1)
+                {
+                    _seekHaloFresh = false;
+                    SeekHalo.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.15, 1, TimeSpan.FromMilliseconds(450)));
+                }
+            }
+            else
+            {
+                SeekHalo.BeginAnimation(OpacityProperty, null);
+                SeekHalo.Opacity = 0;
+                SeekHalo.Background = null;
+                SeekHalo.OpacityMask = null;
+            }
         }
 
         // The VU meter's bars go from the cover's colour at their left to a darker grey at their tip (as translucent as the accent they
@@ -129,8 +249,8 @@ namespace RetroBar.Controls
             }
             else
             {
-                VuMeterFillLeft.SetResourceReference(Shape.FillProperty, "VuMeterAccentBrush");
-                VuMeterFillRight.SetResourceReference(Shape.FillProperty, "VuMeterAccentBrush");
+                VuMeterFillLeft.SetResourceReference(VuBar.FillProperty, "VuMeterAccentBrush");
+                VuMeterFillRight.SetResourceReference(VuBar.FillProperty, "VuMeterAccentBrush");
             }
         }
 
@@ -313,7 +433,7 @@ namespace RetroBar.Controls
         // smoothly as the screen can show, not in steps of the 40 ms the audio is analysed at (a reading is shown one interval after it is taken).
         private void VisualizerFrame(object sender, EventArgs e)
         {
-            if (_visualizerCapture == null || RetroBar.Utilities.PopupSlide.ActiveWindowSlides > 0)
+            if (_visualizerCapture == null || RetroBar.Utilities.PopupSlide.ActiveWindowSlides > 0 || SkipFrameForScreen())
             {
                 return;
             }
@@ -341,8 +461,8 @@ namespace RetroBar.Controls
                     right = _vuRightShown = Smooth(_vuRightShown, _vuRightTo, vuAttack, frameMs, remaining);
                 }
 
-                _vuLeftScale.ScaleX = Math.Clamp(left, 0, 1);
-                _vuRightScale.ScaleX = Math.Clamp(right, 0, 1);
+                SetVuScale(_vuLeftScale, Math.Clamp(left, 0, 1));
+                SetVuScale(_vuRightScale, Math.Clamp(right, 0, 1));
             }
 
             if (SeekPopup.IsOpen)
@@ -364,6 +484,42 @@ namespace RetroBar.Controls
 
                 UpdateSeekSpectrum(bands);
             }
+        }
+
+        // A change of less than a quarter of a pixel is not seen, and drawing it would redraw the bar all the same.
+        private void SetVuScale(System.Windows.Media.ScaleTransform scale, double value)
+        {
+            double step = 0.25 / Math.Max(1, VuMeterFillLeft.ActualWidth * 1.25);
+            if (Math.Abs(scale.ScaleX - value) >= step || (value == 0 && scale.ScaleX != 0))
+            {
+                scale.ScaleX = value;
+            }
+        }
+
+        // WPF draws at the fastest screen's rate, on every screen: a taskbar on a slower one moves its meter on every second (or third) of
+        // those frames, still more often than its screen shows.
+        private int _framesPerUpdate;
+        private int _frameCount;
+        private long _screenCheckedStamp;
+
+        private bool SkipFrameForScreen()
+        {
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (_framesPerUpdate == 0 || now - _screenCheckedStamp > 3 * System.Diagnostics.Stopwatch.Frequency)
+            {
+                _screenCheckedStamp = now;
+                _framesPerUpdate = 1;
+                if (System.Windows.Window.GetWindow(this) is Taskbar taskbar)
+                {
+                    int rate = RetroBar.Utilities.AnimationFrameRate.Of(taskbar.Screen.DeviceName);
+                    if (rate > 0)
+                    {
+                        _framesPerUpdate = Math.Max(1, RetroBar.Utilities.AnimationFrameRate.Highest() / rate);
+                    }
+                }
+            }
+
+            return ++_frameCount % _framesPerUpdate != 0;
         }
 
         // The spectrum in the seek popup: each bar is 3 device pixels wide with 1 between, as tall as the title and artist together plus 4 DIP, a
@@ -422,6 +578,12 @@ namespace RetroBar.Controls
         }
 
         private DateTime _lastSeekSpectrumUpdate = DateTime.MinValue;
+
+        // What the spectrum shows now (see UpdateSeekSpectrum).
+        private readonly int[] _seekSpectrumDrawnBars = new int[AudioSpectrumCapture.SpectrumBands];
+        private readonly int[] _seekSpectrumDrawnCaps = new int[AudioSpectrumCapture.SpectrumBands];
+        private int _seekSpectrumDrawnHeight;
+        private double _seekSpectrumDrawnDpi;
 
         // The VU meter (Properties window): behind the track text while a track plays. The audio is captured while the meter shows or the
         // popup is open (for its spectrum).
@@ -516,6 +678,39 @@ namespace RetroBar.Controls
             int width = count * SeekSpectrumBarWidth + (count - 1) * SeekSpectrumBarGap;
             int height = Math.Max(2, (int)Math.Round((SeekTextPanel.ActualHeight + 4) * dpi.DpiScaleY));
 
+            // Each bar's height and the top of its cap in device pixels (0: no bar, -1: no cap). Nothing is built or drawn again while
+            // none of them has changed: most frames move no bar as far as the next pixel.
+            bool changed = SeekSpectrum.Data == null || height != _seekSpectrumDrawnHeight || dpi.DpiScaleX != _seekSpectrumDrawnDpi;
+            _seekSpectrumDrawnHeight = height;
+            _seekSpectrumDrawnDpi = dpi.DpiScaleX;
+            for (int i = 0; i < count; i++)
+            {
+                int bar = 0;
+                int cap = -1;
+
+                // Once it has been quiet for a while a bar's dash goes too, each a little after the one on its left.
+                if (!_seekBarGone[i] && now >= _seekBarAppearAt[i])
+                {
+                    bar = Math.Clamp((int)Math.Round(_seekSpectrumLevels[i] * height), 1, height);
+
+                    // The cap, a pixel high, when the bar has fallen a couple of pixels below where it peaked.
+                    int capTop = height - Math.Clamp((int)Math.Round(_seekSpectrumPeaks[i] * height), 1, height);
+                    if (capTop + 2 <= height - bar)
+                    {
+                        cap = capTop;
+                    }
+                }
+
+                changed |= bar != _seekSpectrumDrawnBars[i] || cap != _seekSpectrumDrawnCaps[i];
+                _seekSpectrumDrawnBars[i] = bar;
+                _seekSpectrumDrawnCaps[i] = cap;
+            }
+
+            if (!changed)
+            {
+                return;
+            }
+
             var geometry = new StreamGeometry();
             using (StreamGeometryContext context = geometry.Open())
             {
@@ -527,22 +722,20 @@ namespace RetroBar.Controls
 
                 for (int i = 0; i < count; i++)
                 {
-                    // Once it has been quiet for a while a bar's dash goes too, each a little after the one on its left.
-                    if (_seekBarGone[i] || now < _seekBarAppearAt[i])
+                    int barHeight = _seekSpectrumDrawnBars[i];
+                    if (barHeight == 0)
                     {
                         continue;
                     }
 
-                    int barHeight = Math.Clamp((int)Math.Round(_seekSpectrumLevels[i] * height), 1, height);
                     int x = i * (SeekSpectrumBarWidth + SeekSpectrumBarGap);
                     context.BeginFigure(new Point(x, height - barHeight), true, true);
                     context.LineTo(new Point(x + SeekSpectrumBarWidth, height - barHeight), true, false);
                     context.LineTo(new Point(x + SeekSpectrumBarWidth, height), true, false);
                     context.LineTo(new Point(x, height), true, false);
 
-                    // The cap, a pixel high, when the bar has fallen a couple of pixels below where it peaked.
-                    int capTop = height - Math.Clamp((int)Math.Round(_seekSpectrumPeaks[i] * height), 1, height);
-                    if (capTop + 2 <= height - barHeight)
+                    int capTop = _seekSpectrumDrawnCaps[i];
+                    if (capTop >= 0)
                     {
                         context.BeginFigure(new Point(x, capTop), true, true);
                         context.LineTo(new Point(x + SeekSpectrumBarWidth, capTop), true, false);

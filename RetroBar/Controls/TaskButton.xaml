@@ -23,6 +23,11 @@
          since an element with child content can't take a property-element tag in XAML. -->
     <Grid Background="Transparent">
         <Button Name="AppButton"
+                utilities:TaskbarReflection.Enabled="True"
+                utilities:TaskbarReflection.Strength="1.45"
+                utilities:TaskbarReflection.GlowStrength="1.7"
+                utilities:TaskbarReflection.EdgeInset="1"
+                utilities:TaskbarReflection.Icon="{Binding ElementName=IconOnlyImage}"
                 Click="AppButton_OnClick"
                 MouseUp="AppButton_OnMouseUp"
                 MouseWheel="AppButton_OnMouseWheel"
@@ -168,7 +173,7 @@
                                                              blurry. It falls on the right and bottom only (see PopupShadow). The 6 of margin around the
                                                              frame is the room it has to spread into (the converters that place the popup take it
                                                              off again, see PreviewShadowRoom). -->
-                                                        <controls:PopupShadow Blur="{DynamicResource PreviewBlurBehind}" />
+                                                        <controls:PopupShadow Blur="{DynamicResource PreviewBlurBehind}" NoReflection="True" />
                                                         <!-- (The tag is for a theme that gives the previews the widgets' frame, see Windows XFM Aero.) -->
                                                         <ContentControl Style="{DynamicResource TaskButtonThumbnail}"
                                                                         Tag="PreviewPopup"
@@ -346,8 +351,26 @@
         <!-- In the Windows 11 style of the taskbar the tab shows only the program's icon, as an image of its own over the button
              (see TaskButton.IconOnly.cs), so it is not moved, or cut, by what the theme does to the content of a pressed or active tab. -->
         <!-- The icon and its badge are one layer, which the pressed tab moves by a pixel with a transform (see TaskButton.IconOnly.cs). -->
+        <!-- The layer is raised as the mouse comes near (see TaskList.HoverLift.cs): this holds the transform, the layer's own is the stack's. -->
+        <Grid x:Name="IconLift"
+              IsHitTestVisible="False"
+              RenderTransformOrigin="0.5,0.5">
         <Grid x:Name="IconOnlyLayer"
               IsHitTestVisible="False">
+            <!-- The icon's reflection on the glass under it: the icon turned over, faint, fading out downwards (see UpdateIconReflection). -->
+            <Grid x:Name="IconReflectionHost"
+                  HorizontalAlignment="Left"
+                  VerticalAlignment="Top"
+                  IsHitTestVisible="False"
+                  Visibility="Collapsed">
+                <Image x:Name="IconReflection"
+                       Stretch="Fill"
+                       HorizontalAlignment="Left"
+                       VerticalAlignment="Top"
+                       UseLayoutRounding="True"
+                       SnapsToDevicePixels="True"
+                       RenderOptions.BitmapScalingMode="HighQuality" />
+            </Grid>
             <Image x:Name="IconOnlyImage"
                    Width="16"
                    Height="16"
@@ -375,6 +398,7 @@
                    RenderOptions.BitmapScalingMode="HighQuality"
                    Visibility="{Binding Source={x:Static utilities:Settings.Instance}, Path=ShowTaskBadges, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource boolToVisibilityConverter}}" />
             </Grid>
+        </Grid>
         </Grid>
     </Grid>
 </UserControl>

@@ -27,6 +27,41 @@ namespace RetroBar.Utilities
         private const double MaxLightness = 0.82;
         private const double MinResultChroma = 0.11;
 
+        /// <summary>
+        /// The colour of each part of the cover: the cover cut in <paramref name="columns"/> by <paramref name="rows"/>, the colour of each piece as
+        /// <see cref="Vibrant"/> gives it (indexed [column, row]); null for a piece that has none (or the whole, when the cover is too small to cut).
+        /// </summary>
+        public static Color?[,] Parts(ImageSource source, int columns, int rows)
+        {
+            var parts = new Color?[columns, rows];
+            if (source is not BitmapSource bitmap || bitmap.PixelWidth < columns * 4 || bitmap.PixelHeight < rows * 4)
+            {
+                return parts;
+            }
+
+            try
+            {
+                for (int column = 0; column < columns; column++)
+                {
+                    for (int row = 0; row < rows; row++)
+                    {
+                        int x = bitmap.PixelWidth * column / columns;
+                        int y = bitmap.PixelHeight * row / rows;
+                        int width = bitmap.PixelWidth * (column + 1) / columns - x;
+                        int height = bitmap.PixelHeight * (row + 1) / rows - y;
+                        var piece = new CroppedBitmap(bitmap, new System.Windows.Int32Rect(x, y, width, height));
+                        parts[column, row] = Vibrant(piece);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or NotSupportedException or System.IO.IOException)
+            {
+                return new Color?[columns, rows];
+            }
+
+            return parts;
+        }
+
         public static Color? Vibrant(ImageSource source)
         {
             if (source is not BitmapSource bitmap || bitmap.PixelWidth <= 0 || bitmap.PixelHeight <= 0)

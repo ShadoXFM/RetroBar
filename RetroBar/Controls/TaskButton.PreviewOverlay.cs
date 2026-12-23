@@ -19,6 +19,12 @@ namespace RetroBar.Controls
     public partial class TaskButton
     {
         private long _previewOpenedAt;
+
+        // How long the overlay and the preview are on the screen together at the start (until the preview is hidden) and at the end (until the overlay
+        // goes): both seen together everything translucent in them is darker, so it is a frame or so. A variable of the environment can set another
+        // value, in milliseconds, for trying.
+        private static double OverlapMs(string name, double fallback) =>
+            double.TryParse(Environment.GetEnvironmentVariable(name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double value) && value >= 0 ? value : fallback;
         private Action _overlayFinish;
 
         // Ends the motion that is going (if one is), with the preview as it is to be.
@@ -38,6 +44,11 @@ namespace RetroBar.Controls
         /// </summary>
         private bool TryOverlay(Action change, ApplicationWindow entering, ApplicationWindow leaving, Func<bool?> decide = null, Action requestClose = null)
         {
+            if (InWindowMotion)
+            {
+                return false;
+            }
+
             var sinceStart = System.Diagnostics.Stopwatch.StartNew();
             FlushPreviewStills();
             FinishPreviewMotion();
@@ -58,6 +69,7 @@ namespace RetroBar.Controls
             }
 
             double scale = VisualTreeHelper.GetDpi(root).PixelsPerDip;
+
             List<TaskThumbnail> thumbnails = Descendants<TaskThumbnail>(tip).ToList();
             ContentPresenter firstContainer = GetPreviewItems(tip).Select(i => ContainerOf(i.Root)).FirstOrDefault(c => c != null && c.ActualWidth > 0);
             if (firstContainer == null)
@@ -78,8 +90,9 @@ namespace RetroBar.Controls
             overlay.TrackWindow = source.Handle;
             overlay.Start();
 
-            List<TaskThumbnail> stills = thumbnails.Where(t => t.Freeze()).ToList();
-            if (stills.Count == 0)
+            // (With live pictures there are no copies: the overlay has the system's pictures of its own, which it moves with the blocks.)
+            List<TaskThumbnail> stills = LivePreviewPictures ? new List<TaskThumbnail>() : thumbnails.Where(t => t.Freeze()).ToList();
+            if (!LivePreviewPictures && stills.Count == 0)
             {
                 overlay.Dismiss();
                 return false;
@@ -115,6 +128,28 @@ namespace RetroBar.Controls
                         Y = (int)Math.Round(inRoot.Y * scale),
                     };
                     layer.X1 = layer.X0;
+                    if (LivePreviewPictures && source.RootVisual is Visual rootVisual)
+                    {
+                        // Where each live picture is in the block, in pixels (the same rectangle the preview gives the system, less the block's own place).
+                        Point blockInWindow = container.TransformToAncestor(rootVisual).Transform(new Point());
+                        int blockLeft = (int)Math.Round(blockInWindow.X * scale), blockTop = (int)Math.Round(blockInWindow.Y * scale);
+                        foreach (TaskThumbnail thumbnail in Descendants<TaskThumbnail>(container))
+                        {
+                            ManagedShell.Interop.NativeMethods.Rect place = thumbnail.Rect;
+                            if (thumbnail.SourceWindowHandle != IntPtr.Zero && place.Right > place.Left && place.Bottom > place.Top)
+                            {
+                                layer.Thumbs.Add(new PreviewOverlay.Thumb
+                                {
+                                    Source = thumbnail.SourceWindowHandle,
+                                    DX = place.Left - blockLeft,
+                                    DY = place.Top - blockTop,
+                                    Width = place.Right - place.Left,
+                                    Height = place.Bottom - place.Top,
+                                });
+                            }
+                        }
+                    }
+
                     blocks.Add((item.Window, container, layer));
                 }
 
@@ -256,12 +291,29 @@ namespace RetroBar.Controls
                     // The glass is the preview's own from here on and the overlay's goes, in the one moment: with both on for a few frames the
                     // backdrop was tinted twice, a bright flash.
                     overlay?.BlurOff();
+                    overlay?.ShowReal();
+                    ResumeThumbs();
                     root.Opacity = 1;
-                    ThawPreviewPictures();
-                    var onScreen = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(30) };
-                    onScreen.Tick += (s2, e2) =>
+                    // (The still of each picture goes when the overlay does: the system's picture is drawn over it, and with the two on the screen
+                    // together what is translucent in the picture is seen twice, a lighter picture for the moments the still stays.)
+                    double clearMs = OverlapMs("RETROBAR_OVERLAY_CLEAR_MS", 16);
+                    ThawPreviewPictures(Math.Max(4, clearMs / 2));
+                    // The overlay goes only when the preview's window has been drawn a few times since it was shown (it was hidden for the whole of the
+                    // motion, and what it shows when it comes back is what it was drawn with a frame or two ago, if it has been drawn at all): a timer
+                    // alone took it away a frame too early now and then, and the window was seen for a frame as it had been, to the right.
+                    bool cleared = false;
+                    int rendered = 0;
+                    var shown = System.Diagnostics.Stopwatch.StartNew();
+                    EventHandler onRender = null;
+                    void ClearOverlay()
                     {
-                        onScreen.Stop();
+                        if (cleared)
+                        {
+                            return;
+                        }
+
+                        cleared = true;
+                        System.Windows.Media.CompositionTarget.Rendering -= onRender;
                         PreviewOverlay.Note("clear");
 
                         // (Taken out at once, not faded: both seen together everything translucent in them is twice as dark.)
@@ -276,6 +328,23 @@ namespace RetroBar.Controls
                             Comes();
                         };
                         gone.Start();
+                    }
+
+                    onRender = (s2, e2) =>
+                    {
+                        rendered++;
+                        if (rendered >= 4 && shown.ElapsedMilliseconds >= clearMs)
+                        {
+                            ClearOverlay();
+                        }
+                    };
+                    System.Windows.Media.CompositionTarget.Rendering += onRender;
+                    root.InvalidateVisual();
+                    var onScreen = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(120) };
+                    onScreen.Tick += (s2, e2) =>
+                    {
+                        onScreen.Stop();
+                        ClearOverlay();
                     };
                     onScreen.Start();
                 }
@@ -283,6 +352,7 @@ namespace RetroBar.Controls
                 if (immediately)
                 {
                     overlay?.Dismiss();
+                    ResumeThumbs();
                     ThawPreviewPictures();
                     Comes();
                     return;
@@ -308,11 +378,29 @@ namespace RetroBar.Controls
 
             // The overlay is on the screen, with the picture of the preview: the preview under it is hidden at once (the two one over the other, with the
             // glass of both, were darker than either), and its glass kept on.
+            void ResumeThumbs()
+            {
+                foreach (TaskThumbnail thumbnail in thumbnails)
+                {
+                    thumbnail.ResumeLive();
+                }
+            }
+
             void HideReal()
             {
                 foreach (TaskThumbnail still in stills)
                 {
                     still.HideLive();
+                }
+
+                if (LivePreviewPictures)
+                {
+                    // (The overlay has pictures of its own, which are already on: the preview's go off, and are put back where the blocks are
+                    // when it is over.)
+                    foreach (TaskThumbnail thumbnail in thumbnails)
+                    {
+                        thumbnail.SuspendLive();
+                    }
                 }
 
                 shadow?.KeepBlur(true);
@@ -357,7 +445,7 @@ namespace RetroBar.Controls
                         gone.FadeFrom = 1;
                         gone.FadeTo = 0;
                         gone.FadeStart = 0;
-                        gone.FadeEnd = 70;
+                        gone.FadeEnd = 90;
                         glideStart = 0;
                     }
                 }
@@ -379,7 +467,7 @@ namespace RetroBar.Controls
 
                 expectedWidth = (int)Math.Round((frameAfter + 2 * frameLeftAfter) * scale);
                 PreviewOverlay.Note("go");
-                overlay.Go(expectedWidth, glideStart, 160);
+                overlay.Go(expectedWidth, glideStart, 210);
             }
 
             // The window was asked to close and is still there: a prompt that came up (to save something) keeps it, and nothing is done.
@@ -412,6 +500,7 @@ namespace RetroBar.Controls
                         root.Opacity = 1;
                         shadow?.KeepBlur(false);
                         overlay.Dismiss();
+                        ResumeThumbs();
                         ThawPreviewPictures();
                     }
                     else if (answer == true || sinceStart.ElapsedMilliseconds > 170)
@@ -441,8 +530,9 @@ namespace RetroBar.Controls
                     // The overlay is up and clear: everything is put in it at once, and a frame after (it has to be on the screen before what is under
                     // it goes, or there is only the glass) the preview goes. Both seen together everything translucent in them - the frame, its shadow,
                     // the shadow of each picture - is twice as dark, so it is for as short a time as it can be.
+                    overlay.HideOnPresent = source.Handle;
                     overlay.ShowChrome();
-                    var hide = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromMilliseconds(14) };
+                    var hide = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromMilliseconds(OverlapMs("RETROBAR_OVERLAY_HIDE_MS", 6)) };
                     hide.Tick += (s6, e6) =>
                     {
                         hide.Stop();
@@ -471,7 +561,15 @@ namespace RetroBar.Controls
                     }
                 }));
 
-            if (PopupBlur.DirectAvailable && shadow != null && PopupBlur.FrameOf(shadow) is FrameworkElement drawn && drawn.ActualWidth > 0)
+            // A preview that has Windows' own blur (a window under it, see PopupBlur.UseNative): that window is moved with the frame, and no glass is
+            // asked of the preview's window.
+            if (shadow != null && PopupBlur.IsNative(shadow))
+            {
+                overlay.NativeGlass = PopupBlur.NativeHandle(shadow);
+                overlay.NoGlass = true;
+            }
+
+            if (shadow != null && (PopupBlur.DirectAvailable || PopupBlur.IsNative(shadow)) && PopupBlur.FrameOf(shadow) is FrameworkElement drawn && drawn.ActualWidth > 0)
             {
                 Point topLeft = drawn.TranslatePoint(new Point(), root);
                 Point bottomRight = drawn.TranslatePoint(new Point(drawn.ActualWidth, drawn.ActualHeight), root);

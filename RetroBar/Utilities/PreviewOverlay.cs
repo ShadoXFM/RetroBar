@@ -88,6 +88,22 @@ namespace RetroBar.Utilities
 
             /// <summary>It is seen at FadeFrom until FadeStart (ms), at FadeTo from FadeEnd, and in between it goes from one to the other.</summary>
             public double FadeFrom = 1, FadeTo = 1, FadeStart, FadeEnd;
+
+            /// <summary>The system's own live pictures of the windows, drawn by the compositor over this layer (the sprite has a hole where each is):
+            /// they are put where the layer is, on every frame, from here, on this thread, not by WPF.</summary>
+            public List<Thumb> Thumbs = new();
+
+            internal int CurX;
+            internal double CurAlpha;
+        }
+
+        /// <summary>A live picture of a window: where it is in its layer's sprite, in pixels.</summary>
+        public sealed class Thumb
+        {
+            public IntPtr Source;
+            public int DX, DY, Width, Height;
+            internal IntPtr Handle;
+            internal (int, int, int, int, byte, bool) Applied;
         }
 
         private readonly int _left, _top, _width, _height;
@@ -114,6 +130,12 @@ namespace RetroBar.Utilities
         /// <summary>The preview's own window, which the overlay stays centered over (the tab it belongs to changes size and goes on moving after
         /// the windows have changed, and the preview with it).</summary>
         public IntPtr TrackWindow;
+
+        /// <summary>The blur window of a popup that has Windows' own blur (see PopupBlur.UseNative): moved with the frame on every frame, in place
+        /// of the glass of the preview's window. NoGlass: the popup has it, but its window is not made yet (nothing is done to the glass).</summary>
+        public IntPtr NativeGlass;
+        public bool NoGlass;
+        private (int, int, int, int) _nativeApplied;
         private volatile int _fadeOutMs;
         private volatile int _constantAlpha = 255;
         private int _chromeAfterWidth;
@@ -138,6 +160,58 @@ namespace RetroBar.Utilities
         }
 
         public void Start() => _thread.Start();
+
+        /// <summary>The preview's own window, which is taken off the screen by this window's thread in the very moment the frame is put on (two calls
+        /// one after the other, so the system sees them in one frame): with a timer on the other thread between them, the two frames, one over the other,
+        /// were seen together for a frame, everything translucent in them lighter, and that was the flash.</summary>
+        public IntPtr HideOnPresent;
+        private volatile bool _realHidden;
+
+        private const uint SwpNoSize = 0x0001, SwpNoMove = 0x0002, SwpNoZOrder = 0x0004, SwpNoActivate = 0x0010, SwpShowWindow = 0x0040, SwpHideWindow = 0x0080, SwpAsyncWindowPos = 0x4000;
+
+        // The preview's window is not hidden (the glass under the frame is its own: a window that is hidden has none) but given a picture of nothing,
+        // by this thread, right after the frame is put on: the preview draws itself again when the motion is over.
+        private void HideRealNow()
+        {
+            if (HideOnPresent == IntPtr.Zero || _realHidden || !IsWindow(HideOnPresent) || !GetWindowRect(HideOnPresent, out Rect32 real))
+            {
+                return;
+            }
+
+            _realHidden = true;
+            int width = real.Right - real.Left, height = real.Bottom - real.Top;
+            if (width <= 0 || height <= 0)
+            {
+                return;
+            }
+
+            var info = new BitmapInfoHeader { Size = 40, Width = width, Height = -height, Planes = 1, BitCount = 32 };
+            IntPtr dc = CreateCompatibleDC(IntPtr.Zero);
+            IntPtr bitmap = CreateDIBSection(IntPtr.Zero, ref info, 0, out _, IntPtr.Zero, 0);
+            if (bitmap == IntPtr.Zero)
+            {
+                DeleteDC(dc);
+                return;
+            }
+
+            IntPtr old = SelectObject(dc, bitmap);
+            var size = new Size32 { Width = width, Height = height };
+            var from = new Point32();
+            var blend = new BlendFunction { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = 255, AlphaFormat = 1 };
+            UpdateLayeredWindowKeepPlace(HideOnPresent, IntPtr.Zero, IntPtr.Zero, ref size, dc, ref from, 0, ref blend, 2 /* ULW_ALPHA */);
+            SelectObject(dc, old);
+            DeleteObject(bitmap);
+            DeleteDC(dc);
+        }
+
+        /// <summary>The preview's window has been told to draw itself (nothing to undo here: what it draws is its own).</summary>
+        public void ShowReal()
+        {
+            _realHidden = false;
+        }
+
+        [DllImport("user32.dll", EntryPoint = "UpdateLayeredWindow", SetLastError = true)]
+        private static extern bool UpdateLayeredWindowKeepPlace(IntPtr hWnd, IntPtr hdcDst, IntPtr pptDst, ref Size32 psize, IntPtr hdcSrc, ref Point32 pptSrc, uint crKey, ref BlendFunction blend, uint flags);
 
         public void Provide(OverlaySprite chrome, int capPixels, List<Layer> layers)
         {
@@ -186,6 +260,25 @@ namespace RetroBar.Utilities
         // as it moves, which only changes a region and never turns anything on or off.
         private void ApplyGlass(Point32 position)
         {
+            if (NoGlass || NativeGlass != IntPtr.Zero)
+            {
+                if (NativeGlass != IntPtr.Zero && BlurInsets != null && _blurOn)
+                {
+                    int left = position.X + _lastCl + BlurInsets[0];
+                    int top = position.Y + BlurInsets[1];
+                    int width = _lastCw - BlurInsets[0] - BlurInsets[2];
+                    int height = _height - BlurInsets[1] - BlurInsets[3];
+                    var place = (left, top, width, height);
+                    if (place != _nativeApplied && width > 0 && height > 0)
+                    {
+                        _nativeApplied = place;
+                        PopupBlur.PlaceNative(NativeGlass, TrackWindow, left, top, width, height);
+                    }
+                }
+
+                return;
+            }
+
             if (BlurInsets == null || TrackWindow == IntPtr.Zero || !_blurOn || !GetWindowRect(TrackWindow, out Rect32 popup))
             {
                 return;
@@ -218,6 +311,7 @@ namespace RetroBar.Utilities
         /// <summary>Takes the window away, at once if the motion is still going.</summary>
         public void Dismiss()
         {
+            ShowReal();
             _dismissed = true;
             _content.Set();
             _go.Set();
@@ -241,6 +335,7 @@ namespace RetroBar.Utilities
                     return;
                 }
 
+                RegisterThumbs();
                 Compose(0);
                 Present();
                 ShowWindow(_hwnd, 4 /* SW_SHOWNOACTIVATE */);
@@ -265,6 +360,10 @@ namespace RetroBar.Utilities
                         _chromeDirty = false;
                         Compose(0);
                         Present();
+                        if (_chromeOn)
+                        {
+                            HideRealNow();
+                        }
                     }
                 }
                 if (!_dismissed)
@@ -278,6 +377,7 @@ namespace RetroBar.Utilities
                         bool end = ms >= total;
                         Compose(end ? total : ms);
                         Present();
+                        HideRealNow();
                         _log.Add((float)ms);
                         if (Logging && TrackWindow != IntPtr.Zero && GetWindowRect(TrackWindow, out Rect32 popup))
                         {
@@ -408,10 +508,88 @@ namespace RetroBar.Utilities
             _oldBitmap = SelectObject(_memDc, _bitmap);
         }
 
+        // ---- the live pictures
+
+        private void RegisterThumbs()
+        {
+            foreach (Layer layer in _layers)
+            {
+                foreach (Thumb thumb in layer.Thumbs)
+                {
+                    if (thumb.Source != IntPtr.Zero && ManagedShell.Interop.NativeMethods.DwmRegisterThumbnail(_hwnd, thumb.Source, out IntPtr handle) == 0)
+                    {
+                        thumb.Handle = handle;
+                        var props = new ManagedShell.Interop.NativeMethods.DWM_THUMBNAIL_PROPERTIES
+                        {
+                            dwFlags = ManagedShell.Interop.NativeMethods.DWM_TNP_SOURCECLIENTAREAONLY | ManagedShell.Interop.NativeMethods.DWM_TNP_VISIBLE,
+                            fSourceClientAreaOnly = true,
+                            fVisible = false,
+                        };
+                        ManagedShell.Interop.NativeMethods.DwmUpdateThumbnailProperties(handle, ref props);
+                    }
+                }
+            }
+        }
+
+        // Each picture goes where its layer is now and is as strong as the layer is (the system takes the properties together with the window's
+        // picture, which was given to it just before, on the same frame of the screen).
+        private void ApplyThumbs()
+        {
+            if (_layers == null)
+            {
+                return;
+            }
+
+            foreach (Layer layer in _layers)
+            {
+                foreach (Thumb thumb in layer.Thumbs)
+                {
+                    if (thumb.Handle == IntPtr.Zero)
+                    {
+                        continue;
+                    }
+
+                    bool visible = _layersOn && layer.CurAlpha > 0;
+                    byte opacity = (byte)Math.Round(255 * Math.Min(1, layer.CurAlpha) * _constantAlpha / 255.0);
+                    int left = layer.CurX + thumb.DX, top = layer.Y + thumb.DY;
+                    var key = (left, top, left + thumb.Width, top + thumb.Height, opacity, visible);
+                    if (key == thumb.Applied)
+                    {
+                        continue;
+                    }
+
+                    thumb.Applied = key;
+                    var props = new ManagedShell.Interop.NativeMethods.DWM_THUMBNAIL_PROPERTIES
+                    {
+                        dwFlags = ManagedShell.Interop.NativeMethods.DWM_TNP_VISIBLE | ManagedShell.Interop.NativeMethods.DWM_TNP_RECTDESTINATION | ManagedShell.Interop.NativeMethods.DWM_TNP_OPACITY,
+                        fVisible = visible,
+                        rcDestination = new ManagedShell.Interop.NativeMethods.Rect(left, top, left + thumb.Width, top + thumb.Height),
+                        opacity = opacity,
+                    };
+                    ManagedShell.Interop.NativeMethods.DwmUpdateThumbnailProperties(thumb.Handle, ref props);
+                }
+            }
+        }
+
         private void Destroy()
         {
             try
             {
+                if (_layers != null)
+                {
+                    foreach (Layer layer in _layers)
+                    {
+                        foreach (Thumb thumb in layer.Thumbs)
+                        {
+                            if (thumb.Handle != IntPtr.Zero)
+                            {
+                                ManagedShell.Interop.NativeMethods.DwmUnregisterThumbnail(thumb.Handle);
+                                thumb.Handle = IntPtr.Zero;
+                            }
+                        }
+                    }
+                }
+
                 if (_hwnd != IntPtr.Zero)
                 {
                     DestroyWindow(_hwnd);
@@ -448,6 +626,7 @@ namespace RetroBar.Utilities
 
             var blend = new BlendFunction { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = (byte)_constantAlpha, AlphaFormat = 1 };
             UpdateLayeredWindow(_hwnd, IntPtr.Zero, ref position, ref size, _memDc, ref source, 0, ref blend, 2 /* ULW_ALPHA */);
+            ApplyThumbs();
 
             // The glass is the preview's window's, which blurs what is under it: this window has to stay over it (the preview's window comes to the top
             // of the topmost ones now and then, and then it blurred all that is drawn here).
@@ -494,6 +673,11 @@ namespace RetroBar.Utilities
 
             foreach (Layer layer in _layers)
             {
+                layer.CurAlpha = 0;
+            }
+
+            foreach (Layer layer in _layers)
+            {
                 if (!_layersOn)
                 {
                     break;
@@ -515,7 +699,9 @@ namespace RetroBar.Utilities
                     continue;
                 }
 
-                Blend(dst, layer.Sprite, cl + (int)Math.Round(layer.X0 + (layer.X1 - layer.X0) * e), layer.Y, Math.Min(a, 256));
+                layer.CurX = cl + (int)Math.Round(layer.X0 + (layer.X1 - layer.X0) * e);
+                layer.CurAlpha = Math.Min(a, 256) / 256.0;
+                Blend(dst, layer.Sprite, layer.CurX, layer.Y, Math.Min(a, 256));
             }
         }
 
@@ -717,6 +903,9 @@ namespace RetroBar.Utilities
 
         [DllImport("user32.dll")]
         private static extern bool ShowWindow(IntPtr hWnd, int command);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindow(IntPtr hWnd);
 
         [DllImport("user32.dll")]
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);

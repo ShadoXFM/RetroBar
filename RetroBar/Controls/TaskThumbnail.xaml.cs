@@ -209,6 +209,8 @@ namespace RetroBar.Controls
         // taken from the screen as it is (the same pixels) and drawn by WPF, with the block; the system's picture is put back at the end.
         private Image _still;
         private bool _frozen;
+        private NativeMethods.PSIZE _sourceSize;
+        private long _sourceSizeAt;
         private DispatcherTimer _stillTimer;
 
         [StructLayout(LayoutKind.Sequential)]
@@ -275,6 +277,35 @@ namespace RetroBar.Controls
             }
         }
 
+        private bool _suspended;
+
+        /// <summary>The system's picture is taken off the screen while another window (the overlay of a preview's motion) has one of its own for the
+        /// same window; ResumeLive puts it back where the block is by then.</summary>
+        public void SuspendLive()
+        {
+            if (_suspended || _thumbHandle == IntPtr.Zero)
+            {
+                return;
+            }
+
+            _suspended = true;
+            var props = new NativeMethods.DWM_THUMBNAIL_PROPERTIES { dwFlags = NativeMethods.DWM_TNP_VISIBLE, fVisible = false };
+            NativeMethods.DwmUpdateThumbnailProperties(_thumbHandle, ref props);
+            _lastShown = null;
+        }
+
+        public void ResumeLive()
+        {
+            if (!_suspended)
+            {
+                return;
+            }
+
+            _suspended = false;
+            _lastShown = null;
+            Refresh();
+        }
+
         /// <summary>Takes the system's picture off the screen (the still is what is seen).</summary>
         public void HideLive()
         {
@@ -289,7 +320,7 @@ namespace RetroBar.Controls
         }
 
         /// <summary>Puts the system's picture back, where the block is now, and takes the still away once it is there.</summary>
-        public void Thaw()
+        public void Thaw(double stillMilliseconds = 50)
         {
             if (!_frozen)
             {
@@ -301,6 +332,7 @@ namespace RetroBar.Controls
             Refresh();
 
             _stillTimer ??= new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(50) };
+            _stillTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, stillMilliseconds));
             _stillTimer.Tick -= StillTimer_Tick;
             _stillTimer.Tick += StillTimer_Tick;
             _stillTimer.Stop();
@@ -322,7 +354,7 @@ namespace RetroBar.Controls
             if (this == null)
                 return;
 
-            if (_thumbHandle == IntPtr.Zero || _frozen)
+            if (_thumbHandle == IntPtr.Zero || _frozen || _suspended)
                 return;
 
             if (this != null)
@@ -340,7 +372,16 @@ namespace RetroBar.Controls
                     _clientAreaOnlySet = true;
                 }
 
-                NativeMethods.DwmQueryThumbnailSourceSize(_thumbHandle, out NativeMethods.PSIZE size);
+                // (The size of the window the picture is of: asked of the system at most every 250 ms - a call to another process, and for every
+                // picture on every frame it took the frames of the preview's motion, which came in bursts with gaps.)
+                long now = Environment.TickCount64;
+                if (_sourceSizeAt == 0 || now - _sourceSizeAt > 250 || _sourceSize.x <= 0)
+                {
+                    NativeMethods.DwmQueryThumbnailSourceSize(_thumbHandle, out _sourceSize);
+                    _sourceSizeAt = now;
+                }
+
+                NativeMethods.PSIZE size = _sourceSize;
 
                 var props = new NativeMethods.DWM_THUMBNAIL_PROPERTIES
                 {
@@ -444,6 +485,7 @@ namespace RetroBar.Controls
             {
                 _clientAreaOnlySet = false;
                 _lastShown = null;
+                _sourceSizeAt = 0;
                 _frozen = false;
                 _still = null;
                 Content = null;

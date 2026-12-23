@@ -401,6 +401,12 @@ namespace RetroBar.Utilities
         [DllImport("user32.dll")]
         private static extern bool IsWindow(IntPtr hWnd);
 
+        /// <summary>
+        /// How many pixels of the window rest past the monitor's right edge (a popup whose glass is to be cut by the edge of the screen, not
+        /// to end in rounded corners at the window's own edge): the window is cut there when it rests, as it is while it slides.
+        /// </summary>
+        public int RestOverhang { get; set; }
+
         /// <summary>True while the popup slides (in or away).</summary>
         public bool Sliding => _sliding;
 
@@ -452,6 +458,13 @@ namespace RetroBar.Utilities
 
             _winHandle = source.Handle;
             _winLeft = r.Left;
+            // A window that rests with its right edge past the monitor's (see RestOverhang): the system keeps a popup on the screen, so it is
+            // moved there here, with the slide's own move.
+            if (sideways && RestOverhang > 0 && r.Right <= edge)
+            {
+                _winLeft += RestOverhang;
+            }
+
             _winTop = r.Top;
             _winWidth = r.Right - r.Left;
             _winHeight = r.Bottom - r.Top;
@@ -467,7 +480,7 @@ namespace RetroBar.Utilities
                 PopupBlur.SetEdge(_winHandle, edge);
             }
 
-            _winDistance = sideways ? edge - r.Left : edge - r.Top;
+            _winDistance = sideways ? edge - _winLeft : edge - r.Top;
             _winD = 0;
             _winActive = true;
             _winRegionCleared = false;
@@ -1124,7 +1137,8 @@ namespace RetroBar.Utilities
             if (restore && _popup.IsOpen && IsWindow(_winHandle))
             {
                 SetWindowPos(_winHandle, IntPtr.Zero, _winLeft, _winTop, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-                SetWindowRgn(_winHandle, IntPtr.Zero, false);
+                // (A window that rests with its right edge past the monitor's - see RestOverhang - keeps the cut at the monitor's edge.)
+                SetWindowRgn(_winHandle, RestOverhang > 0 && _winCutAtEdge && _winWidth > RestOverhang ? CreateRectRgn(0, 0, _winWidth - RestOverhang, _winHeight) : IntPtr.Zero, false);
             }
 
             _sliding = false;

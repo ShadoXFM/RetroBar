@@ -15,6 +15,13 @@ namespace RetroBar.Utilities
     /// Margins are in pixels of the picture (left, top, right, bottom) and the pieces are placed on whole device pixels, so there is
     /// no seam between them at any scale.
     /// </summary>
+    public enum NineSlicePart
+    {
+        All,
+        EdgeOnly,
+        WithoutEdge,
+    }
+
     public class NineSlice : FrameworkElement
     {
         public static readonly DependencyProperty SourceProperty = DependencyProperty.Register(
@@ -40,6 +47,14 @@ namespace RetroBar.Utilities
             new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
 
         public bool Crisp { get => (bool)GetValue(CrispProperty); set => SetValue(CrispProperty, value); }
+
+        /// <summary>Which of the pieces are drawn: all of them, only the edge (the row at the top or the column at the left that Margins
+        /// has a size for: a bar's line), or all but the edge - so the line and the rest of a picture can be given a strength each.</summary>
+        public static readonly DependencyProperty PartProperty = DependencyProperty.Register(
+            nameof(Part), typeof(NineSlicePart), typeof(NineSlice),
+            new FrameworkPropertyMetadata(NineSlicePart.All, FrameworkPropertyMetadataOptions.AffectsRender));
+
+        public NineSlicePart Part { get => (NineSlicePart)GetValue(PartProperty); set => SetValue(PartProperty, value); }
 
         public ImageSource Source { get => (ImageSource)GetValue(SourceProperty); set => SetValue(SourceProperty, value); }
         public Thickness Margins { get => (Thickness)GetValue(MarginsProperty); set => SetValue(MarginsProperty, value); }
@@ -134,6 +149,15 @@ namespace RetroBar.Utilities
                     if (piece == null || w <= 0 || h <= 0)
                     {
                         continue;
+                    }
+
+                    if (Part != NineSlicePart.All)
+                    {
+                        bool edge = (top > 0 && r == 0) || (left > 0 && c == 0);
+                        if (edge != (Part == NineSlicePart.EdgeOnly))
+                        {
+                            continue;
+                        }
                     }
 
                     // a piece that is not stretched is drawn as it is; one that is stretched is smoothed along the way it is stretched

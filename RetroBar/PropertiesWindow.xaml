@@ -320,6 +320,10 @@
                                       IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=ShowTaskBadges, UpdateSourceTrigger=PropertyChanged}">
                                 <Label Content="{DynamicResource show_badges}" />
                             </CheckBox>
+                            <CheckBox x:Name="cbTaskbarReflections"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=TaskbarReflections, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource taskbar_reflections}" />
+                            </CheckBox>
                             <CheckBox x:Name="cbShowWindowPreviews"
                                       IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=ShowTaskThumbnails, UpdateSourceTrigger=PropertyChanged}">
                                 <Label Content="{DynamicResource show_window_previews}" />
@@ -345,6 +349,80 @@
                                 <Button HorizontalAlignment="Right"
                                         Content="{DynamicResource select_location}"
                                         Click="SetQuickLaunchLocation_OnClick" />
+                            </DockPanel>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="{DynamicResource taskbar_glass}">
+                        <StackPanel Orientation="Vertical">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right"
+                                           Width="36"
+                                           TextAlignment="Right"
+                                           VerticalAlignment="Center"
+                                           Text="{Binding ElementName=sldGlassTexture, Path=Value, StringFormat={}{0:P0}}" />
+                                <Label VerticalAlignment="Center"
+                                       Target="{Binding ElementName=sldGlassTexture}">
+                                    <AccessText Text="{DynamicResource taskbar_glass_texture}" />
+                                </Label>
+                                <Slider x:Name="sldGlassTexture"
+                                        Orientation="Horizontal"
+                                        Minimum="0"
+                                        Maximum="1"
+                                        TickFrequency="0.1"
+                                        TickPlacement="BottomRight"
+                                        Margin="0,4,6,3"
+                                        Value="{Binding Source={x:Static Settings:Settings.Instance}, Path=TaskbarGlassTexture, UpdateSourceTrigger=PropertyChanged}" />
+                            </DockPanel>
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right"
+                                           Width="36"
+                                           TextAlignment="Right"
+                                           VerticalAlignment="Center"
+                                           Text="{Binding ElementName=sldTaskbarBlur, Path=Value, StringFormat={}{0:0}}" />
+                                <Label VerticalAlignment="Center"
+                                       Target="{Binding ElementName=sldTaskbarBlur}">
+                                    <AccessText Text="{DynamicResource taskbar_blur}" />
+                                </Label>
+                                <Slider x:Name="sldTaskbarBlur"
+                                        Orientation="Horizontal"
+                                        Minimum="0"
+                                        Maximum="40"
+                                        TickFrequency="5"
+                                        TickPlacement="BottomRight"
+                                        Margin="0,4,6,3"
+                                        Value="{Binding Source={x:Static Settings:Settings.Instance}, Path=TaskbarBlur, UpdateSourceTrigger=PropertyChanged}" />
+                            </DockPanel>
+                            <CheckBox IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=TaskbarWallpaperTop, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource taskbar_wallpaper_top}" />
+                            </CheckBox>
+                            <CheckBox IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=TabHoverLift, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource tab_hover_lift}" />
+                            </CheckBox>
+                            <CheckBox IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=TraySoftShadows, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource tray_soft_shadows}" />
+                            </CheckBox>
+                            <CheckBox x:Name="cbTransparentTaskbar"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=TransparentTaskbar, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource transparent_taskbar}" />
+                            </CheckBox>
+                            <DockPanel IsEnabled="{Binding ElementName=cbTransparentTaskbar, Path=IsChecked}">
+                                <TextBlock DockPanel.Dock="Right"
+                                           Width="36"
+                                           TextAlignment="Right"
+                                           VerticalAlignment="Center"
+                                           Text="{Binding ElementName=sldTransparentOpacity, Path=Value, StringFormat={}{0:P0}}" />
+                                <Label VerticalAlignment="Center"
+                                       Target="{Binding ElementName=sldTransparentOpacity}">
+                                    <AccessText Text="{DynamicResource transparent_taskbar_opacity}" />
+                                </Label>
+                                <Slider x:Name="sldTransparentOpacity"
+                                        Orientation="Horizontal"
+                                        Minimum="0"
+                                        Maximum="1"
+                                        TickFrequency="0.1"
+                                        TickPlacement="BottomRight"
+                                        Margin="0,4,6,3"
+                                        Value="{Binding Source={x:Static Settings:Settings.Instance}, Path=TransparentTaskbarOpacity, UpdateSourceTrigger=PropertyChanged}" />
                             </DockPanel>
                         </StackPanel>
                     </GroupBox>
@@ -592,6 +670,19 @@
                                       IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=ShowNetwork, UpdateSourceTrigger=PropertyChanged}">
                                 <Label Content="{DynamicResource show_network}" />
                             </CheckBox>
+                            <CheckBox x:Name="cbShowGpu"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=ShowGpu, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource show_gpu}" />
+                            </CheckBox>
+                            <CheckBox x:Name="cbShowDisk"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=ShowDisk, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource show_disk}" />
+                            </CheckBox>
+                            <CheckBox x:Name="cbWidgetGraphs"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=WidgetGraphs, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource widget_graphs}"
+                                       ToolTip="{DynamicResource widget_graphs_tip}" />
+                            </CheckBox>
                             <CheckBox x:Name="cbWidgetDetails"
                                       IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=WidgetDetails, UpdateSourceTrigger=PropertyChanged}">
                                 <Label Content="{DynamicResource widget_details}"
@@ -705,6 +796,10 @@
                             <CheckBox x:Name="cbAllowBlurBehind"
                                       IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=AllowBlurBehind, UpdateSourceTrigger=PropertyChanged}">
                                 <Label Content="{DynamicResource allow_blur_behind}" />
+                            </CheckBox>
+                            <CheckBox x:Name="cbNativeMenus"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=NativeMenus, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource native_menus}" />
                             </CheckBox>
                             <CheckBox x:Name="cbAllowFontSmoothingMenu"
                                       IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=AllowFontSmoothingMenu, UpdateSourceTrigger=PropertyChanged}">

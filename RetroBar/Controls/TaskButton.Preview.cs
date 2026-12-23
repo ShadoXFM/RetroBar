@@ -204,10 +204,79 @@ namespace RetroBar.Controls
 
         private Action _previewAfterStills;
 
+        // The pictures of a preview are the system's, live, all through the motion of a change (a window that is closed, one that comes): no copy of them
+        // is taken and swapped for the live ones at the end, which was a flicker. RETROBAR_PREVIEW_CAPTURE=1 brings back the copies (and the window of
+        // its own that draws the motion, see TryOverlay).
+        private static readonly TimeSpan PreviewChangeSlide = TimeSpan.FromMilliseconds(220);
+        private static readonly TimeSpan PreviewCloseFade = TimeSpan.FromMilliseconds(90);
+        private HorizontalAlignment? _previewFrameAlignment;
+
+        // The window of a preview that was held at its widest (see ChangePreview) is given its own size again, and its frame its place.
+        private void ReleasePreviewHold(ToolTip tip)
+        {
+            if (_previewFrameAlignment is not HorizontalAlignment alignment)
+            {
+                return;
+            }
+
+            _previewFrameAlignment = null;
+            Grid root = Descendants<Grid>(tip).FirstOrDefault(g => g.Name == "PreviewRoot");
+            ContentControl frame = root == null ? null : Descendants<ContentControl>(root).FirstOrDefault(c => c.Tag as string == "PreviewPopup");
+            if (frame != null)
+            {
+                frame.ClearValue(FrameworkElement.WidthProperty);
+                frame.HorizontalAlignment = alignment;
+            }
+
+            root?.ClearValue(FrameworkElement.MinWidthProperty);
+        }
+
+        // A window that is asked to close, with live pictures: its block fades away where it is, and when it has, the window is asked to close (one
+        // that is closing dims its picture, which the preview shows) and the others glide over, all at once, not when the window has gone.
+        private bool LiveRemove(ApplicationWindow window, Action sendClose)
+        {
+            if (AppButton.ToolTip is not ToolTip { IsOpen: true } || _previewFadingOut)
+            {
+                return false;
+            }
+
+            FlushPreviewStills();
+            FinishPreviewMotion();
+            ContentPresenter container = PreviewContainer(window);
+            void Remove()
+            {
+                sendClose();
+                ChangePreview(() => PreviewWindows.Remove(window), null, AppButton.ToolTip is ToolTip { IsOpen: true } && !_previewFadingOut, true);
+            }
+
+            if (container == null)
+            {
+                Remove();
+                return true;
+            }
+
+            container.IsHitTestVisible = false;
+            RunPreviewMotion(PreviewCloseFade, null, progress => container.Opacity = 1 - progress, Remove);
+            return true;
+        }
+
+        private static readonly bool LivePreviewPictures = Environment.GetEnvironmentVariable("RETROBAR_PREVIEW_CAPTURE") != "1";
+
+        // The motion of the blocks is by default the overlay's (its own window and thread, paced to the screen's refresh) with the system's live pictures
+        // in it, not copies: WPF hands a see-through window to the screen unevenly. RETROBAR_PREVIEW_INWINDOW=1 has it done in the preview's own window.
+        private static readonly bool InWindowMotion = Environment.GetEnvironmentVariable("RETROBAR_PREVIEW_INWINDOW") == "1";
+
         // Takes a still of every picture, and when they are on the screen takes the system's pictures away and does next.
         private void ShowStillsThen(Action next)
         {
             FlushPreviewStills();
+            if (LivePreviewPictures)
+            {
+                // (No copy of the pictures: they stay the system's own, live, and follow the blocks as they move.)
+                next();
+                return;
+            }
+
             List<TaskThumbnail> stills = AppButton.ToolTip is ToolTip tip
                 ? Descendants<TaskThumbnail>(tip).Where(t => t.Freeze()).ToList()
                 : new List<TaskThumbnail>();
@@ -244,13 +313,13 @@ namespace RetroBar.Controls
             run?.Invoke();
         }
 
-        private void ThawPreviewPictures()
+        private void ThawPreviewPictures(double stillMilliseconds = 50)
         {
             if (AppButton.ToolTip is ToolTip tip)
             {
                 foreach (TaskThumbnail thumbnail in Descendants<TaskThumbnail>(tip))
                 {
-                    thumbnail.Thaw();
+                    thumbnail.Thaw(stillMilliseconds);
                 }
             }
         }
@@ -395,6 +464,15 @@ namespace RetroBar.Controls
         private TimeSpan _previewMotionTime;
         private EventHandler _previewMotionHandler;
 
+        // WPF takes the screen's frames for CompositionTarget.Rendering at 60 a second unless an animation is running that asks for more (see
+        // AnimationFrameRate): the motion is moved by the clock of its own, so a running animation that nothing is seen of keeps the frames at the
+        // screen's rate.
+        private System.Windows.Media.TranslateTransform _previewMotionPump;
+        private List<double> _previewMotionTicks;
+        private readonly List<double> _previewMotionWork = new();
+        private readonly List<string> _previewMotionJobs = new();
+        private System.Windows.Threading.DispatcherHookEventHandler _jobStarted, _jobCompleted;
+
         private void RunPreviewMotion(TimeSpan time, IEasingFunction ease, Action<double> frame, Action done)
         {
             FinishPreviewMotion();
@@ -403,12 +481,39 @@ namespace RetroBar.Controls
             _previewMotionEase = ease;
             _previewMotionTime = time;
             _previewMotionClock = System.Diagnostics.Stopwatch.StartNew();
+            _previewMotionPump = new System.Windows.Media.TranslateTransform();
+            _previewMotionPump.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty, new DoubleAnimation(0, 1, time + TimeSpan.FromMilliseconds(100)));
             PreviewGlow(false);
             frame(0);
+            _previewMotionTicks = System.IO.File.Exists(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "retrobar_motion.enable")) ? new List<double>() : null;
+            _previewMotionWork.Clear();
+            _previewMotionJobs.Clear();
+            if (_previewMotionTicks != null)
+            {
+                // Measuring: how long each job of the UI thread takes while the motion runs (the priority it had, and when).
+                var jobClock = _previewMotionClock;
+                long started = 0;
+                Dispatcher.Hooks.OperationStarted += _jobStarted = (s, e) => started = System.Diagnostics.Stopwatch.GetTimestamp();
+                Dispatcher.Hooks.OperationCompleted += _jobCompleted = (s, e) =>
+                {
+                    double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                    if (ms >= 1.5 && _previewMotionClock != null)
+                    {
+                        _previewMotionJobs.Add($"{jobClock.Elapsed.TotalMilliseconds:F0}ms {e.Operation.Priority}={ms:F1}");
+                    }
+                };
+            }
+
             _previewMotionHandler = (s, args) =>
             {
-                double raw = Math.Clamp(_previewMotionClock.Elapsed.TotalMilliseconds / _previewMotionTime.TotalMilliseconds, 0, 1);
+                double startedAt = _previewMotionClock.Elapsed.TotalMilliseconds;
+                double raw = Math.Clamp(startedAt / _previewMotionTime.TotalMilliseconds, 0, 1);
                 _previewMotionFrame(_previewMotionEase == null ? raw : _previewMotionEase.Ease(raw));
+                if (_previewMotionTicks != null)
+                {
+                    _previewMotionTicks.Add(startedAt);
+                    _previewMotionWork.Add(_previewMotionClock.Elapsed.TotalMilliseconds - startedAt);
+                }
                 if (raw >= 1)
                 {
                     FinishPreviewMotion();
@@ -428,6 +533,27 @@ namespace RetroBar.Controls
 
             CompositionTarget.Rendering -= _previewMotionHandler;
             _previewMotionHandler = null;
+            _previewMotionPump?.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty, null);
+            _previewMotionPump = null;
+            if (_previewMotionTicks != null)
+            {
+                try
+                {
+                    Dispatcher.Hooks.OperationStarted -= _jobStarted;
+                    Dispatcher.Hooks.OperationCompleted -= _jobCompleted;
+                    System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "retrobar_motion.log"),
+                        "  jobs>=1.5ms: " + string.Join(" | ", _previewMotionJobs) + Environment.NewLine);
+                    var ticks = _previewMotionTicks;
+                    System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "retrobar_motion.log"),
+                        "motion " + _previewMotionTime.TotalMilliseconds + "ms ticks=" + ticks.Count + " at " + string.Join(" ", ticks.Select((t, i) => t.ToString("F1") + "/" + (i < _previewMotionWork.Count ? _previewMotionWork[i].ToString("F1") : "?"))) + Environment.NewLine);
+                }
+                catch
+                {
+                }
+
+                _previewMotionTicks = null;
+            }
+
             Action<double> frame = _previewMotionFrame;
             Action done = _previewMotionDone;
             _previewMotionFrame = null;
@@ -564,7 +690,7 @@ namespace RetroBar.Controls
 
             double frameBefore = frame.ActualWidth, rootBefore = root.ActualWidth;
             Dictionary<ApplicationWindow, double> before = PreviewPositions(tip, items);
-            HorizontalAlignment alignment = frame.HorizontalAlignment;
+            HorizontalAlignment alignment = _previewFrameAlignment ??= frame.HorizontalAlignment;
 
             // The window keeps its size, and the frame is centered in it, while the list changes.
             root.MinWidth = rootBefore;
@@ -616,7 +742,7 @@ namespace RetroBar.Controls
             PopupShadow shadow = Descendants<PopupShadow>(root).FirstOrDefault();
             shadow?.HoldBlur(Math.Max(0, frameBefore - frameAfter) / 2);
 
-            RunPreviewMotion(PreviewSlideIn, new CubicEase { EasingMode = EasingMode.EaseOut }, progress =>
+            RunPreviewMotion(LivePreviewPictures ? PreviewChangeSlide : PreviewSlideIn, new CubicEase { EasingMode = EasingMode.EaseOut }, progress =>
             {
                 double remaining = 1 - progress;
                 frame.Width = frameBefore + (frameAfter - frameBefore) * progress;
@@ -638,14 +764,22 @@ namespace RetroBar.Controls
                 }
 
                 frame.ClearValue(FrameworkElement.WidthProperty);
-                frame.HorizontalAlignment = alignment;
-                root.ClearValue(FrameworkElement.MinWidthProperty);
+                if (!LivePreviewPictures)
+                {
+                    frame.HorizontalAlignment = alignment;
+                    root.ClearValue(FrameworkElement.MinWidthProperty);
+                }
+
+                // (With live pictures the window is not made smaller, nor the frame moved in it, until the preview is closed: the system's pictures are
+                // placed by the window's place and size, and with a window that changed at one moment and the pictures at another, they were seen for a
+                // frame where the window had been, shifted to the side. The frame is centered in the window, as it was all through the motion, so
+                // nothing is to be seen of it.)
                 root.UpdateLayout();
                 shadow?.ReleaseBlur();
                 FitPreviewCloseButtons();
 
                 // The window has its size and place when the system's pictures are put back (they are placed by it).
-                var settle = new DispatcherTimer(DispatcherPriority.Render) { Interval = PreviewStillWait };
+                var settle = new DispatcherTimer(DispatcherPriority.Render) { Interval = LivePreviewPictures ? TimeSpan.FromMilliseconds(1) : PreviewStillWait };
                 settle.Tick += (s, e) =>
                 {
                     settle.Stop();
@@ -1023,6 +1157,7 @@ namespace RetroBar.Controls
                 ClearPreviewSlide(tip);
                 SetPreviewKeepOpen(tip, false);
                 tip.IsOpen = false;
+                ReleasePreviewHold(tip);
                 return;
             }
 
@@ -1056,6 +1191,7 @@ namespace RetroBar.Controls
                     ClearPreviewSlide(tip);
                     SetPreviewKeepOpen(tip, false);
                     tip.IsOpen = false;
+                    ReleasePreviewHold(tip);
                 }
             };
             tip.BeginAnimation(UIElement.OpacityProperty, fade);
@@ -1316,7 +1452,7 @@ namespace RetroBar.Controls
                             }
                         });
                         bool taken = closingWindow != null && PreviewWindows.Contains(closingWindow) &&
-                            TryOverlay(() => PreviewWindows.Remove(closingWindow), null, closingWindow, () => ClosingWindowState(closingWindow), sendClose);
+                            (InWindowMotion ? LiveRemove(closingWindow, sendClose) : TryOverlay(() => PreviewWindows.Remove(closingWindow), null, closingWindow, () => ClosingWindowState(closingWindow), sendClose));
                         if (closing != null || taken)
                         {
                             if (!taken)

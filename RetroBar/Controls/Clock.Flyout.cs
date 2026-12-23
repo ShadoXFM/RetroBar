@@ -314,6 +314,10 @@ namespace RetroBar.Controls
         private const double SidebarWidth = 232;
         // The room the sidebar's window has at its left for the shadow (the frame's own left edge is that far in).
         private const double SidebarShadowRoom = 16;
+        // How much further past the window's top, right and bottom the frame goes (its rounded corners are cut off by the window, not shown).
+        private const double SidebarFrameOvershoot = 24;
+        // How far the window reaches past the monitor's right edge (cut off there): its own right corners are not in sight then.
+        private const double SidebarWindowOverhang = 24;
 
         // The sidebar is a style of its own (the clock's click action in the properties); it needs the taskbar at the bottom, and is the
         // panels over the calendar otherwise.
@@ -376,7 +380,7 @@ namespace RetroBar.Controls
             {
                 HorizontalAlignment = HorizontalAlignment.Left,
                 Width = 208,
-                Margin = new Thickness(7, 11, 0, 12),
+                Margin = new Thickness(7, 11 + SidebarFrameOvershoot, 0, 12 + SidebarFrameOvershoot),
                 RowDefinitions = { new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }, new RowDefinition { Height = GridLength.Auto } },
             };
             _sidebarNotifications.VerticalAlignment = VerticalAlignment.Top;
@@ -388,7 +392,7 @@ namespace RetroBar.Controls
             // The style's frame, with its top, right and bottom edges (and corners) outside the window: its left edge is at the window's.
             var content = new ContentControl
             {
-                Margin = new Thickness(SidebarShadowRoom - 4, -12, -12, -12),
+                Margin = new Thickness(SidebarShadowRoom - 4, -12 - SidebarFrameOvershoot, -12 - SidebarFrameOvershoot, -12 - SidebarFrameOvershoot),
                 Tag = "WidgetPopup",
                 Content = stack,
             };
@@ -423,7 +427,7 @@ namespace RetroBar.Controls
                 ClipToBounds = true,
                 UseLayoutRounding = true,
                 SnapsToDevicePixels = true,
-                Width = SidebarWidth + SidebarShadowRoom,
+                Width = SidebarWidth + SidebarShadowRoom + SidebarWindowOverhang,
                 Children = { slideHost },
             };
             TextOptions.SetTextFormattingMode(frame, TextFormattingMode.Display);
@@ -437,7 +441,7 @@ namespace RetroBar.Controls
                 PopupAnimation = PopupAnimation.None,
                 Child = frame,
             };
-            var slide = new PopupSlide(popup, frame, slideHost, () => SlideDirection.Right, () => null) { SidewaysWindowSlide = true };
+            var slide = new PopupSlide(popup, frame, slideHost, () => SlideDirection.Right, () => null) { SidewaysWindowSlide = true, RestOverhang = (int)Math.Round(SidebarWindowOverhang * VisualTreeHelper.GetDpi(this).DpiScaleX) };
             _sidebarPanel = new FlyoutPanel { Popup = popup, Slide = slide, Frame = frame, Content = content };
             slide.Closed += StopWatchingFlyout;
         }

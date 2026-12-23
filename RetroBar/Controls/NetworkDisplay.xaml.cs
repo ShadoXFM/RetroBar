@@ -125,9 +125,101 @@ namespace RetroBar.Controls
             _slide.Reset();
             GraphPopup.IsOpen = false;
 
+            _speedTestCancel?.Cancel();
             SpeedText.Text = "";
             SpeedUnit.Text = "";
             Visibility = Visibility.Collapsed;
+        }
+
+        // ---- The speed test ----
+        // The last result is shared by the widgets of every monitor.
+        private static SpeedTest.Result _lastSpeedTest;
+        private System.Threading.CancellationTokenSource _speedTestCancel;
+        private bool _speedTesting;
+
+        private string Text(string key, string fallback) => TryFindResource(key) as string ?? fallback;
+
+        private async void SpeedTestButton_OnMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+            if (_speedTesting)
+            {
+                return;
+            }
+
+            _speedTesting = true;
+            _speedTestCancel = new System.Threading.CancellationTokenSource();
+            var token = _speedTestCancel.Token;
+
+            SpeedTestButtonText.Text = Text("network_speedtest_running", "Testing…");
+            SpeedTestButtonText.TextDecorations = null;
+            SpeedTestGlyph.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.25, 1, TimeSpan.FromMilliseconds(500))
+            {
+                AutoReverse = true,
+                RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever,
+            });
+            SpeedTestDownValue.Text = SpeedTestUpValue.Text = SpeedTestLatencyValue.Text = "—";
+            SpeedTestStatus.Text = Text("network_speedtest_running", "Testing…");
+
+            var progress = new Progress<(SpeedTest.Phase Phase, double Value)>(p =>
+            {
+                switch (p.Phase)
+                {
+                    case SpeedTest.Phase.Latency:
+                        SpeedTestLatencyValue.Text = $"{p.Value:F0} ms";
+                        break;
+                    case SpeedTest.Phase.Download:
+                        SpeedTestDownValue.Text = Utilities.NetworkText.Rate(p.Value);
+                        break;
+                    case SpeedTest.Phase.Upload:
+                        SpeedTestUpValue.Text = Utilities.NetworkText.Rate(p.Value);
+                        break;
+                }
+            });
+
+            try
+            {
+                _lastSpeedTest = await System.Threading.Tasks.Task.Run(() => SpeedTest.RunAsync(progress, token));
+                ShowSpeedTestResult();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                string message = token.IsCancellationRequested ? "" : Text("network_speedtest_failed", "The test failed (no connection?)");
+                // (What was seen while it ran is not a result: the last whole one is shown again, under the message.)
+                ShowSpeedTestResult();
+                SpeedTestStatus.Text = message;
+            }
+            finally
+            {
+                _speedTesting = false;
+                SpeedTestGlyph.BeginAnimation(OpacityProperty, null);
+                SpeedTestGlyph.Opacity = 1;
+                SpeedTestButtonText.Text = Text("network_speedtest_start", "Start");
+            }
+        }
+
+        private void SpeedTestButton_OnMouseEnter(object sender, MouseEventArgs e)
+        {
+            if (!_speedTesting)
+            {
+                SpeedTestButtonText.TextDecorations = TextDecorations.Underline;
+            }
+        }
+
+        private void SpeedTestButton_OnMouseLeave(object sender, MouseEventArgs e) => SpeedTestButtonText.TextDecorations = null;
+
+        private void ShowSpeedTestResult()
+        {
+            SpeedTest.Result result = _lastSpeedTest;
+            if (result == null)
+            {
+                return;
+            }
+
+            SpeedTestDownValue.Text = Utilities.NetworkText.Rate(result.DownBitsPerSecond);
+            SpeedTestUpValue.Text = Utilities.NetworkText.Rate(result.UpBitsPerSecond);
+            SpeedTestLatencyValue.Text = $"{result.LatencyMs:F0} ms";
+            SpeedTestStatus.Text = string.Format(Text("network_speedtest_last", "Last test: {0:t}"), result.Time);
         }
 
         // The reading is taken on another thread (the list of the adapters and the wireless connection take tens of milliseconds, which was
@@ -202,14 +294,21 @@ namespace RetroBar.Controls
             }
 
             HeaderBars.Level = Utilities.NetworkText.Bars(reading.Signal);
-            AdapterName.Text = reading.Name;
+            // On Wi-Fi the name of the network (the SSID), not the adapter's.
+            AdapterName.Text = reading.IsWireless && !string.IsNullOrEmpty(reading.Ssid) ? reading.Ssid : reading.Name;
             LinkSpeedText.Text = Utilities.NetworkText.LinkSpeed(reading.LinkSpeed);
             UploadValue.Text = Utilities.NetworkText.Rate(reading.UpBitsPerSecond);
             DownloadValue.Text = Utilities.NetworkText.Rate(reading.DownBitsPerSecond);
-            PacketsSentValue.Text = Utilities.NetworkText.Count(reading.PacketsSent);
-            PacketsReceivedValue.Text = Utilities.NetworkText.Count(reading.PacketsReceived);
-            BytesSentValue.Text = Utilities.NetworkText.Bytes(reading.BytesSent);
-            BytesReceivedValue.Text = Utilities.NetworkText.Bytes(reading.BytesReceived);
+            if (!_speedTesting)
+            {
+                ShowSpeedTestResult();
+                if (_lastSpeedTest == null)
+                {
+                    SpeedTestDownValue.Text = SpeedTestUpValue.Text = SpeedTestLatencyValue.Text = "—";
+                    SpeedTestStatus.Text = Text("network_speedtest_hint", "Press Start to run a test");
+                }
+            }
+
             GraphTitle.Text = string.Format(TryFindResource("network_graph_interval") as string ?? "Graph interval ({0} minute)", (int)NetworkMonitor.Span.TotalMinutes);
             Graph.Refresh();
         }

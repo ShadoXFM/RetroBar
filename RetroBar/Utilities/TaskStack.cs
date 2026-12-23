@@ -49,7 +49,7 @@ namespace RetroBar.Utilities
         public static bool IsAnimating(DependencyObject element) => element.GetValue(RunProperty) != null;
 
         // Each layer shows this many device pixels of itself (its right edge, as Windows 7 draws them), whatever the scale.
-        private const int StripPixels = 3;
+        private const int StripPixels = 4;
 
         // How opaque the first and the second layer are: only just noticeably less than the face, and the second a little less than the first.
         private static readonly double[] LayerOpacity = { 0.85, 0.62 };
@@ -78,6 +78,24 @@ namespace RetroBar.Utilities
         }
 
         public static void Refresh(Button button) => Refresh(button, false, null, null, TimeSpan.Zero);
+
+        /// <summary>The strips are cut again where the tab is on the screen now (their width is in whole pixels from a pixel of the screen, which
+        /// moves with the tab).</summary>
+        public static void Reclip(Button button)
+        {
+            if (button == null || GetLayers(button) <= 0)
+            {
+                return;
+            }
+
+            foreach (string name in new[] { "StackLayer1", "StackLayer2" })
+            {
+                if (Part(button, name) is FrameworkElement layer && layer.Visibility == Visibility.Visible)
+                {
+                    ClipLayer(layer);
+                }
+            }
+        }
 
         private static FrameworkElement Part(Button button, string name) => button.Template?.FindName(name, button) as FrameworkElement;
 
@@ -134,8 +152,12 @@ namespace RetroBar.Utilities
 
             // The face is narrower by the layers (and the pixel the frame's bright edge takes), so everything drawn on it - the frame, the glass
             // under the pointer, the icon - ends where the layers begin; the layers end where the frame would have.
-            double marginBefore = before <= 0 ? 0 : before * pitch + pixel;
-            double margin = layers == 0 ? 0 : layers * pitch + pixel;
+            // (The room the frame leaves at its right is what the layers have to make up: a pixel on a display where the tab's frame is drawn a pixel
+            // short of its slot, none where it fills it - the last strip ended a pixel short of the slot on the second display, a gap of one between
+            // the stacked tab and the next, where the others have none.)
+            double edge = FrameInset(face, scale, pixel);
+            double marginBefore = before <= 0 ? 0 : before * pitch + edge;
+            double margin = layers == 0 ? 0 : layers * pitch + edge;
             // (As wide as it is laid out now, with the margin it has now; a template that has just been put on the tab is not laid out yet, and the
             // tab's own width is what it will have.)
             double fullWidth = face.ActualWidth > 0 ? face.ActualWidth + face.Margin.Right : button.ActualWidth;
@@ -276,6 +298,26 @@ namespace RetroBar.Utilities
             }
         }
 
+        // How far the frame the theme draws is from the right edge of the face it is in, in whole device pixels (the pixel a tab's frame leaves free
+        // at its right on one display and not on another, see the monitor adjustments of the frame); a pixel when it cannot be told.
+        private static double FrameInset(FrameworkElement face, double scale, double pixel)
+        {
+            try
+            {
+                if (face is Panel panel && panel.Children.Count > 0 && panel.Children[0] is FrameworkElement frame && frame.ActualWidth > 0 && face.ActualWidth > 0)
+                {
+                    Rect bounds = frame.TransformToAncestor(face).TransformBounds(new Rect(0, 0, frame.ActualWidth, frame.ActualHeight));
+                    double inset = Math.Round((face.ActualWidth - bounds.Right) * scale);
+                    return Math.Max(0, Math.Min(2, inset)) * pixel;
+                }
+            }
+            catch (InvalidOperationException)
+            {
+            }
+
+            return pixel;
+        }
+
         // Only the right edge of a layer is seen (what the face, in front, does not cover): its right StripPixels, counted from where its frame is
         // drawn (a monitor's TaskFrame adjustment can make that a little short of the layer's edge).
         private static void ClipLayer(FrameworkElement layer)
@@ -301,6 +343,23 @@ namespace RetroBar.Utilities
             }
 
             double left = Math.Max(0, layer.ActualWidth - inset - pitch);
+
+            // The strip is StripPixels device pixels wide whatever the scale and wherever the tab is: its right edge is put on a whole pixel of the
+            // screen (a tab's place is between pixels at 125%), and the strip is that many pixels from it. Cut in DIPs from the layer's edge it came
+            // out two, three or four pixels wide, by the tab and by the display.
+            if (layer.IsLoaded && scale > 0 && PresentationSource.FromVisual(layer) != null)
+            {
+                try
+                {
+                    Point origin = layer.PointToScreen(new Point(0, 0));
+                    double rightPixel = Math.Round(origin.X + (layer.ActualWidth - inset) * scale);
+                    left = Math.Max(0, (rightPixel - StripPixels - origin.X) / scale);
+                }
+                catch (InvalidOperationException)
+                {
+                }
+            }
+
             var clip = new RectangleGeometry(new Rect(left, 0, layer.ActualWidth - left, layer.ActualHeight));
             clip.Freeze();
             layer.Clip = clip;

@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace RetroBar.Controls
@@ -108,6 +109,46 @@ namespace RetroBar.Controls
         /// <summary>Whether the tab is being pressed (the button's own state, or the mouse button held on it).</summary>
         internal bool IsBeingPressed => AppButton.IsPressed || _mouseDownOnTab;
 
+        private TransformGroup _liftGroup;
+        private TranslateTransform _liftMove;
+        private ScaleTransform _liftScale;
+
+        /// <summary>Raises the icon (0 = at rest, 1 = as far as it goes) as the mouse comes near it (see TaskList.HoverLift.cs).</summary>
+        internal void SetIconLift(double factor)
+        {
+            if (_iconOnlyHost?.IconOnly != true || factor <= 0.001)
+            {
+                if (_liftGroup != null && ReferenceEquals(IconLift.RenderTransform, _liftGroup))
+                {
+                    IconLift.ClearValue(RenderTransformProperty);
+                }
+
+                return;
+            }
+
+            if (_liftGroup == null)
+            {
+                _liftScale = new ScaleTransform(1, 1);
+                _liftMove = new TranslateTransform();
+                _liftGroup = new TransformGroup();
+                _liftGroup.Children.Add(_liftScale);
+                _liftGroup.Children.Add(_liftMove);
+            }
+
+            if (!ReferenceEquals(IconLift.RenderTransform, _liftGroup))
+            {
+                IconLift.RenderTransform = _liftGroup;
+            }
+
+            _liftScale.ScaleX = _liftScale.ScaleY = 1 + HoverLiftScale * factor;
+            _liftMove.Y = -HoverLiftRise * factor;
+        }
+
+        internal bool IconLifted => _liftGroup != null && ReferenceEquals(IconLift.RenderTransform, _liftGroup);
+
+        internal const double HoverLiftScale = 0.0;
+        internal const double HoverLiftRise = 1.5;
+
         private void UpdatePressShift()
         {
             bool pressed = _iconOnlyHost?.IconOnly == true && (AppButton.IsPressed || _mouseDownOnTab);
@@ -122,9 +163,11 @@ namespace RetroBar.Controls
                 MonitorOffset.SetNudge(IconOnlyImage, nudge);
             }
 
-            double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
-            double shift = 1 / (dpi > 0 ? dpi : 1);
-            IconOnlyBadge.RenderTransform = pressed ? new TranslateTransform(shift, shift) : null;
+            // (The badge does not move with the press: the icon under it does not show it either.)
+            if (IconOnlyBadge.RenderTransform != null && !ReferenceEquals(IconOnlyBadge.RenderTransform, Transform.Identity))
+            {
+                IconOnlyBadge.ClearValue(RenderTransformProperty);
+            }
         }
 
         private void ReleaseIconOnly()
@@ -281,9 +324,11 @@ namespace RetroBar.Controls
             if (_iconOnlyHost?.IconOnly != true)
             {
                 LayoutUpdated -= IconOnly_OnLayoutUpdated;
+                IconReflectionHost.Visibility = Visibility.Collapsed;
                 return;
             }
 
+            UpdateIconReflection();
             _iconOnlyHost.RememberFrame(Window, AppButton.Template?.FindName("ButtonOuterBottomBorder", AppButton) as NineSlice);
 
             if (!_iconPlaced)
@@ -318,6 +363,7 @@ namespace RetroBar.Controls
                 if (origin != _lastOrigin)
                 {
                     _lastOrigin = origin;
+                    TaskStack.Reclip(AppButton);
                     _fixPasses = 0;
                     // At once, before it is drawn where it is now (a pixel off, when the row has moved by a whole slot or less), and again when
                     // things have settled.
@@ -341,6 +387,163 @@ namespace RetroBar.Controls
             catch (InvalidOperationException)
             {
             }
+        }
+
+        // The icon turned over under itself, as a reflection on the glass: as big as the icon, one device pixel under it, cut where the glass ends (inside
+        // its outline) and fading out downwards. It goes where the icon is drawn now, whatever placed it there.
+        private void UpdateIconReflection()
+        {
+            if (!Settings.Instance.TabIconReflection || IconOnlyImage.Visibility != Visibility.Visible || IconOnlyImage.Source == null
+                || IconOnlyImage.ActualWidth <= 0 || IconOnlyImage.ActualHeight <= 0)
+            {
+                IconReflectionHost.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            try
+            {
+                DpiScale dpi = VisualTreeHelper.GetDpi(this);
+                double px = 1 / (dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1);
+                Rect icon = IconOnlyImage.TransformToVisual(IconOnlyLayer).TransformBounds(new Rect(0, 0, IconOnlyImage.ActualWidth, IconOnlyImage.ActualHeight));
+                // The reflection is mirrored about the lowest row the icon draws, not the lowest row of its picture (most icons have empty rows at the
+                // foot of the picture, and their reflection was those: nothing to see).
+                double pad = IconOnlyImage.Source is BitmapSource art ? EmptyFootFraction(art) * icon.Height : 0;
+                double top = icon.Bottom - pad;
+                double visible = IconOnlyImage.ActualHeight + pad;
+                if (DrawnFrame() is FrameworkElement frame)
+                {
+                    Rect glass = frame.TransformToVisual(IconOnlyLayer).TransformBounds(new Rect(0, 0, frame.ActualWidth, frame.ActualHeight));
+                    visible = Math.Min(visible, glass.Bottom - 2 * px - top);
+                }
+
+                if (visible <= px)
+                {
+                    IconReflectionHost.Visibility = Visibility.Collapsed;
+                    return;
+                }
+
+                // The picture of the reflection is made for the room there is (see ReflectionOf): its rows are the icon's, from its lowest, turned over,
+                // fading out; it needs no transform, mask or clip of its own.
+                double heightDips = Math.Min(visible, icon.Height);
+                IconReflection.Source = IconOnlyImage.Source is BitmapSource source ? ReflectionOf(source, heightDips / icon.Height) : null;
+                var place = new Thickness(icon.Left, top, 0, 0);
+                if (IconReflectionHost.Margin != place || IconReflectionHost.Width != icon.Width || IconReflectionHost.Height != heightDips)
+                {
+                    IconReflectionHost.Margin = place;
+                    IconReflectionHost.Width = icon.Width;
+                    IconReflectionHost.Height = heightDips;
+                }
+
+                IconReflection.Width = icon.Width;
+                IconReflection.Height = heightDips;
+                IconReflectionHost.Visibility = IconReflection.Source == null ? Visibility.Collapsed : Visibility.Visible;
+            }
+            catch (InvalidOperationException)
+            {
+                IconReflectionHost.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BitmapSource, System.Collections.Generic.Dictionary<int, BitmapSource>> Reflections = new();
+
+        // The reflection of a picture: the share 'part' (0..1) of its height, from the lowest row it draws upwards, the rows turned over and fading
+        // out (faint at the top, none at the bottom). Made once for each size, and kept with the picture.
+        internal static BitmapSource ReflectionOf(BitmapSource source, double part)
+        {
+            int height = source.PixelHeight, width = source.PixelWidth;
+            int rows = Math.Max(1, Math.Min(height, (int)Math.Round(part * height)));
+            var made = Reflections.GetOrCreateValue(source);
+            if (made.TryGetValue(rows, out BitmapSource known))
+            {
+                return known;
+            }
+
+            BitmapSource result = null;
+            try
+            {
+                var converted = new FormatConvertedBitmap(source, PixelFormats.Pbgra32, null, 0);
+                var pixels = new byte[width * height * 4];
+                converted.CopyPixels(pixels, width * 4, 0);
+                int lowest = height - 1;
+                int foot = (int)Math.Round(EmptyFootFraction(source) * height);
+                lowest = Math.Max(0, height - 1 - foot);
+                var output = new byte[width * rows * 4];
+                for (int r = 0; r < rows; r++)
+                {
+                    int from = lowest - r;
+                    if (from < 0)
+                    {
+                        break;
+                    }
+
+                    double factor = ReflectionStrength * (1 - r / (double)rows);
+                    for (int x = 0; x < width * 4; x++)
+                    {
+                        output[r * width * 4 + x] = (byte)(pixels[from * width * 4 + x] * factor);
+                    }
+                }
+
+                var bitmap = BitmapSource.Create(width, rows, source.DpiX, source.DpiY, PixelFormats.Pbgra32, null, output, width * 4);
+                bitmap.Freeze();
+                result = bitmap;
+            }
+            catch (Exception)
+            {
+            }
+
+            if (result != null)
+            {
+                made[rows] = result;
+            }
+
+            return result;
+        }
+
+        private const double ReflectionStrength = 0.5;
+
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BitmapSource, object> EmptyFoot = new();
+
+        // The share of a picture's height that is empty (transparent) at its foot.
+        internal static double EmptyFootFraction(BitmapSource source)
+        {
+            if (EmptyFoot.TryGetValue(source, out object known))
+            {
+                return (double)known;
+            }
+
+            double fraction = 0;
+            try
+            {
+                int width = source.PixelWidth, height = source.PixelHeight;
+                if (width > 0 && height > 0)
+                {
+                    var converted = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+                    var pixels = new byte[width * height * 4];
+                    converted.CopyPixels(pixels, width * 4, 0);
+                    int row = height - 1;
+                    for (; row >= 0; row--)
+                    {
+                        bool seen = false;
+                        for (int x = 0; x < width && !seen; x++)
+                        {
+                            seen = pixels[(row * width + x) * 4 + 3] > 40;
+                        }
+
+                        if (seen)
+                        {
+                            break;
+                        }
+                    }
+
+                    fraction = row < 0 ? 0 : (height - 1 - row) / (double)height;
+                }
+            }
+            catch (Exception)
+            {
+            }
+
+            EmptyFoot.Add(source, fraction);
+            return fraction;
         }
 
         private void QueuePlaceIcon()
@@ -591,7 +794,8 @@ namespace RetroBar.Controls
         {
             dxPixels = dyPixels = 0;
             hasFrame = false;
-            if (_iconOnlyHost?.IconOnly != true || !IsLoaded || IconOnlyImage.ActualWidth <= 0)
+            // (Where the icon is measured on the screen: not while it is raised, which would be taken for a place to correct.)
+            if (_iconOnlyHost?.IconOnly != true || !IsLoaded || IconOnlyImage.ActualWidth <= 0 || IconLifted)
             {
                 return false;
             }

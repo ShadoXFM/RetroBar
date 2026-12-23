@@ -186,6 +186,7 @@ namespace RetroBar.Controls
             _lyricHosts = new Grid[lines.Length];
             _lyricGhosts = new TextBlock[lines.Length];
             _lyricShadowDone = new bool[lines.Length];
+            _lyricShadowWidth = 0;
             _lyricRuns = new Run[lines.Length][];
 
             // A duet has its second singer's lines on the right and the first one's on the left; the other lyrics are centered.
@@ -244,12 +245,34 @@ namespace RetroBar.Controls
         private bool[] _lyricShadowDone;
 
         // The shadows of the rows from first to last, made once the rows have a width to be laid out in (the popup has been shown).
+        private double _lyricShadowWidth;
+
         private void EnsureLyricShadows(int first, int last)
         {
             if (_lyricShadowDone == null || TryFindResource("MediaLyricsShadow") is not true || SeekLyricsPanel.ActualWidth <= 0)
             {
                 return;
             }
+
+            // The shadows were drawn for a width the lyrics had (the popup can be laid out again, on another display or when the cover changes):
+            // for another width their lines break in other places than the rows' do.
+            if (_lyricShadowWidth > 0 && Math.Abs(_lyricShadowWidth - SeekLyricsPanel.ActualWidth) > 0.4)
+            {
+                for (int i = 0; i < _lyricShadowDone.Length; i++)
+                {
+                    if (_lyricShadowDone[i] && _lyricHosts?[i] is Grid host)
+                    {
+                        foreach (Image old in host.Children.OfType<Image>().Where(image => image.Tag is "lyric-shadow").ToList())
+                        {
+                            host.Children.Remove(old);
+                        }
+                    }
+
+                    _lyricShadowDone[i] = false;
+                }
+            }
+
+            _lyricShadowWidth = SeekLyricsPanel.ActualWidth;
 
             for (int i = Math.Max(0, first); i <= Math.Min(last, _lyricRows.Length - 1); i++)
             {
@@ -288,6 +311,18 @@ namespace RetroBar.Controls
             }
 
             var frame = new Border { Padding = new Thickness(pad), Child = content };
+            // The picture is laid out outside the popup, with the settings of text that a window has by default: the popup draws its text in the
+            // Display mode (the glyphs on whole pixels), whose lines are a little wider or narrower than the default ones', so a line that is
+            // nearly as wide as the room it has broke in another place in the shadow than in the row, and its shadow came out beside its words.
+            // The same settings as the row's, then.
+            TextOptions.SetTextFormattingMode(frame, TextOptions.GetTextFormattingMode(row));
+            TextOptions.SetTextRenderingMode(frame, TextOptions.GetTextRenderingMode(row));
+            TextOptions.SetTextHintingMode(frame, TextOptions.GetTextHintingMode(row));
+            // And at the same DPI: in the Display mode the width of each glyph is rounded to whole device pixels, so text laid out at the
+            // default 96 DPI is wider or narrower than the same text on a display at another scale, and a line nearly as wide as its room broke
+            // in two in the shadow (a dark copy of its last word under the next line) while it stayed whole in the row. Seen on the display at
+            // another scale than the first.
+            VisualTreeHelper.SetRootDpi(frame, VisualTreeHelper.GetDpi(row));
             frame.Measure(new Size(width + 2 * pad, double.PositiveInfinity));
             frame.Arrange(new Rect(frame.DesiredSize));
             frame.UpdateLayout();
@@ -312,6 +347,7 @@ namespace RetroBar.Controls
                 VerticalAlignment = VerticalAlignment.Top,
                 IsHitTestVisible = false,
                 SnapsToDevicePixels = true,
+                Tag = "lyric-shadow",
             };
             BindingOperations.SetBinding(image, OpacityProperty, new Binding(nameof(Opacity)) { Source = row, Mode = BindingMode.OneWay });
             return image;
@@ -331,6 +367,11 @@ namespace RetroBar.Controls
                 IsHitTestVisible = false,
                 Effect = new BlurEffect { Radius = blur, RenderingBias = RenderingBias.Performance },
             };
+            if (row.ActualWidth > 0)
+            {
+                shadow.Width = row.ActualWidth;
+            }
+
             shadow.SetResourceReference(StyleProperty, "MediaPlayerTrackTextStyle");
             shadow.Foreground = new SolidColorBrush(Color.FromArgb((byte)Math.Round(255 * strength), 0, 0, 0));
             if (row.Inlines.OfType<Run>().Any())
@@ -461,9 +502,16 @@ namespace RetroBar.Controls
 
             if (!IsSpotify(_sessionManager.SourceAppUserModelId))
             {
+                // Whatever the lyrics were doing (the key can have been cleared by a reset that did not take the room away), a source that has
+                // none has no window for them: an empty one stayed under the cover, as tall as the lines (a video of a browser, on the display
+                // where the popup had shown a Spotify track before).
                 if (_lyricsKey != null)
                 {
                     ResetLyrics();
+                }
+
+                if (SeekLyricsHost.Visibility != Visibility.Collapsed)
+                {
                     SeekLyricsHost.Visibility = Visibility.Collapsed;
                 }
 

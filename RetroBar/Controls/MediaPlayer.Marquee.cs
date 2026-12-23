@@ -45,6 +45,11 @@ namespace RetroBar.Controls
         // Ignore sub-pixel overflow so we don't animate text that already fits.
         private const double MarqueeOverflowThreshold = 1d;
 
+        // How much further than the end of the text the scroll goes (DIPs): the last letter was cut by a pixel or two at the end of the scroll
+        // (its right edge is not exactly where the width of the text says, on the displays at a scale other than the first, where the pixels
+        // the clip and the text are laid out on do not meet), so the text ends a little inside the room.
+        private const double MarqueeEndPad = 3d;
+
         /// <summary>
         /// Refreshes VuMeterContainer's own Width and left-shift RenderTransform. It's plain
         /// (non-Adorner) content, declared before the Border/TrackTextCanvas in MediaPlayer.xaml
@@ -61,7 +66,15 @@ namespace RetroBar.Controls
         private double GetTrackTextMaxWidth()
         {
             string deviceName = (Window.GetWindow(this) as Taskbar)?.Screen.DeviceName;
-            return MonitorAdjustments.Get(deviceName, "MediaTrackTextMax").Width ?? TrackTextHost.MaxWidth;
+            double? configured = MonitorAdjustments.Get(deviceName, "MediaTrackTextMax").Width;
+            if (configured.HasValue)
+            {
+                // The style's own MaxWidth (150) would cap the host whatever width it is given: a width set for this monitor replaces it.
+                TrackTextHost.MaxWidth = double.PositiveInfinity;
+                return configured.Value;
+            }
+
+            return TrackTextHost.MaxWidth;
         }
 
         // The font's line height can be shorter than its tallest glyphs (g, j, p, y hang below it), so the
@@ -161,7 +174,7 @@ namespace RetroBar.Controls
                 return;
             }
 
-            double x = Canvas.GetLeft(text);
+            double x = (double)text.GetValue(SeekSlideXProperty);
             mask.Left.Color = Color.FromArgb((byte)Math.Round(255 * (1 - Clamp01(-x / MarqueeFadeWidth))), 0, 0, 0);
             mask.Right.Color = Color.FromArgb((byte)Math.Round(255 * (1 - Clamp01((overflow + x) / MarqueeFadeWidth))), 0, 0, 0);
         }
@@ -322,6 +335,8 @@ namespace RetroBar.Controls
                 return;
             }
 
+            overflow += MarqueeEndPad;
+
             // Don't restart an identical animation on every tick of the session.
             if (_marqueeRunning && Math.Abs(_marqueeOverflow - overflow) < 0.5)
             {
@@ -376,8 +391,22 @@ namespace RetroBar.Controls
             StartTrackTextFade();
         }
 
-        // The seek popup's title and artist slide the same way, along their Canvases (Canvas.Left, so a position set for them in the
-        // monitor file, which is a RenderTransform, is left alone).
+        // The seek popup's title and artist slide the same way, by the RenderTransform of the Canvas each is on (not the line's own, which
+        // is the position set for it in the monitor file). Not by Canvas.Left: that is layout, and every window of the taskbar was laid out
+        // again in every frame of the slide. The position is rounded to whole pixels, as layout rounded it, so the line is only drawn again
+        // (with its shadow) when it reaches the next one.
+        private static readonly DependencyProperty SeekSlideXProperty = DependencyProperty.RegisterAttached(
+            "SeekSlideX", typeof(double), typeof(MediaPlayer), new PropertyMetadata(0d, OnSeekSlideXChanged));
+
+        private static void OnSeekSlideXChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is TextBlock { Parent: UIElement host } text && host.RenderTransform is TranslateTransform slide)
+            {
+                double scale = VisualTreeHelper.GetDpi(text).DpiScaleX;
+                slide.X = Math.Round((double)e.NewValue * scale) / scale;
+            }
+        }
+
         private readonly System.Collections.Generic.Dictionary<TextBlock, double> _seekMarqueeOverflow = new();
 
         private void SeekClip_OnSizeChanged(object sender, SizeChangedEventArgs e)
@@ -421,6 +450,10 @@ namespace RetroBar.Controls
             {
                 overflow = 0;
             }
+            else
+            {
+                overflow += MarqueeEndPad;
+            }
 
             Rectangle fadeRight = text == SeekTitleText ? SeekTitleFade : SeekArtistFade;
             Rectangle fadeLeft = text == SeekTitleText ? SeekTitleFadeLeft : SeekArtistFadeLeft;
@@ -436,9 +469,9 @@ namespace RetroBar.Controls
             }
 
             _seekMarqueeOverflow[text] = overflow;
-            text.ApplyAnimationClock(Canvas.LeftProperty, null);
+            text.ApplyAnimationClock(SeekSlideXProperty, null);
             _seekMarqueeClocks.Remove(text);
-            Canvas.SetLeft(text, 0);
+            text.SetValue(SeekSlideXProperty, 0d);
             fadeLeft.Opacity = 0;
             fadeRight.Opacity = 1;
             UpdateSeekFade(text, fadeLeft, fadeRight);
@@ -447,7 +480,7 @@ namespace RetroBar.Controls
             {
                 AnimationClock clock = CreateMarqueeAnimation(overflow).CreateClock();
                 _seekMarqueeClocks[text] = clock;
-                text.ApplyAnimationClock(Canvas.LeftProperty, clock);
+                text.ApplyAnimationClock(SeekSlideXProperty, clock);
                 if (PopupSlide.ActiveWindowSlides > 0)
                 {
                     clock.Controller.Pause();

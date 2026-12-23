@@ -118,6 +118,9 @@ namespace RetroBar.Utilities
         [DllImport("user32.dll")]
         private static extern int SetWindowRgn(IntPtr hwnd, IntPtr region, bool redraw);
 
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern bool SetPropW(IntPtr hwnd, string name, IntPtr data);
+
         [DllImport("user32.dll")]
         private static extern bool IsWindowVisible(IntPtr hwnd);
 
@@ -198,6 +201,109 @@ namespace RetroBar.Utilities
             }
         }
 
+        // ---- Windows' own blur, for a popup that is to have none of OpenGlass's glass (its streaks of reflection come with the glass, and there is no
+        // way to be without them for one window): a plain window under the popup, in the shape of its frame, with the blur of the accent policy -
+        // which OpenGlass is told to leave as it is, on this window (OpenGlass.NoAccentOverride). No blur is asked of the popup's own window.
+        private static readonly ConditionalWeakTable<FrameworkElement, object> Native = new();
+
+        public static void UseNative(FrameworkElement element, bool on)
+        {
+            Native.Remove(element);
+            if (on)
+            {
+                Native.Add(element, new object());
+            }
+        }
+
+        /// <summary>True for a popup that has Windows' own blur (see UseNative).</summary>
+        public static bool IsNative(FrameworkElement element) => element != null && Native.TryGetValue(element, out _);
+
+        /// <summary>The window of the blur of a popup that has Windows' own, or zero if it has none yet.</summary>
+        public static IntPtr NativeHandle(FrameworkElement element) => Backdrops.TryGetValue(element, out Backdrop backdrop) ? backdrop.Handle : IntPtr.Zero;
+
+        private const int NativeKind = 3; // ACCENT_ENABLE_BLURBEHIND
+
+        private static IntPtr MakeNativeWindow()
+        {
+            EnsureClass();
+            IntPtr handle = CreateWindowEx(WsExToolWindow | WsExNoActivate | WsExTopmost | WsExTransparent, ClassName, "", WsPopup,
+                0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, GetModuleHandle(null), IntPtr.Zero);
+            if (handle != IntPtr.Zero)
+            {
+                // (Before the first blur is asked of it.)
+                SetPropW(handle, "OpenGlass.NoAccentOverride", new IntPtr(1));
+                AskForBlur(handle, NativeKind);
+            }
+
+            return handle;
+        }
+
+        /// <summary>Puts the blur window of a popup under it, the size and place given (screen pixels), in the shape of a rounded frame. Callable
+        /// from any thread: the motion of a preview does it on every frame.</summary>
+        public static void PlaceNative(IntPtr backdrop, IntPtr popup, int left, int top, int width, int height)
+        {
+            if (backdrop == IntPtr.Zero || width <= 0 || height <= 0)
+            {
+                return;
+            }
+
+            SetWindowPos(backdrop, popup, left, top, width, height, SwpNoActivate | SwpNoOwnerZOrder);
+            SetWindowRgn(backdrop, CreateRoundRectRgn(0, 0, width + 1, height + 1, 19, 19), true);
+            // (The blur takes the region it is asked for after it.)
+            AskForBlur(backdrop, NativeKind);
+        }
+
+        private static void UpdateNative(FrameworkElement element, IntPtr popup, Point frameTopLeft, Point frameBottomRight, bool on)
+        {
+            int left = (int)Math.Round(frameTopLeft.X), top = (int)Math.Round(frameTopLeft.Y);
+            int right = (int)Math.Round(frameBottomRight.X), bottom = (int)Math.Round(frameBottomRight.Y);
+            if (!on || right <= left || bottom <= top)
+            {
+                Hide(element);
+                return;
+            }
+
+            Backdrop backdrop = Backdrops.GetOrCreateValue(element);
+            if (backdrop.Handle == IntPtr.Zero)
+            {
+                backdrop.Handle = MakeNativeWindow();
+                if (backdrop.Handle == IntPtr.Zero)
+                {
+                    return;
+                }
+
+                backdrop.Kind = NativeKind;
+            }
+
+            var place = (left, top, right - left, bottom - top);
+            bool underPopup = GetWindow(popup, GwHwndNext) == backdrop.Handle;
+            if (!backdrop.Shown || place != backdrop.Place || !underPopup)
+            {
+                PlaceNative(backdrop.Handle, popup, place.Item1, place.Item2, place.Item3, place.Item4);
+                backdrop.Place = place;
+            }
+
+            if (!backdrop.Shown)
+            {
+                backdrop.Shown = true;
+                ShowWindow(backdrop.Handle, SwShowNoActivate);
+                SetWindowPos(backdrop.Handle, popup, 0, 0, 0, 0, SwpNoActivate | SwpNoOwnerZOrder | SwpNoMove | SwpNoSize);
+            }
+        }
+
+        // A popup whose glass is to have no reflection (the streaks) and no corner glare: the window is marked for OpenGlass (the fork's
+        // OpenGlass.NoReflection property, read where it makes the glass), before the blur is asked of it. A stock OpenGlass ignores the mark.
+        private static readonly ConditionalWeakTable<FrameworkElement, object> NoReflectionElements = new();
+
+        public static void NoReflection(FrameworkElement element, bool on)
+        {
+            NoReflectionElements.Remove(element);
+            if (on)
+            {
+                NoReflectionElements.Add(element, new object());
+            }
+        }
+
         public static void SetGate(FrameworkElement root, Func<bool> gate)
         {
             Gates.Remove(root);
@@ -267,23 +373,34 @@ namespace RetroBar.Utilities
             if (!on)
             {
                 var off = (-1, -1, -1, -1, -1);
-                if (DirectApplied.TryGetValue(popup, out var was) && was == off)
+                bool known = DirectApplied.TryGetValue(popup, out var was);
+                if (known && was == off)
                 {
                     return;
                 }
 
                 DirectApplied[popup] = off;
+                if (!known)
+                {
+                    // Blur was never asked of this window: nothing to turn off. (Asking for "off" first - a preview that fades in is below
+                    // DirectMinOpacity at first - and then for the blur was not honoured by the system: the preview of a tab had no glass,
+                    // while one that was asked for it at once had.)
+                    return;
+                }
+
                 var none = new DwmBlurBehind { Flags = 1 /* DWM_BB_ENABLE */, Enable = false, Region = IntPtr.Zero };
                 DwmEnableBlurBehindWindow(popup, ref none);
                 return;
             }
 
             int width = window.Right - window.Left, height = window.Bottom - window.Top;
-            int l = Math.Max(0, (int)Math.Round(frameTopLeft.X) - window.Left);
-            int t = Math.Max(0, (int)Math.Round(frameTopLeft.Y) - window.Top);
-            int r = Math.Min(width, (int)Math.Round(frameBottomRight.X) - window.Left);
-            int b = Math.Min(height, (int)Math.Round(frameBottomRight.Y) - window.Top);
-            if (r <= l || b <= t)
+            // The frame as it is, not cut to the window: a frame that has an edge or two outside the window (the sidebar's, whose top, right and
+            // bottom are out of it) has the corners of those out of it too; cut to the window, the region was rounded at the window's own corners.
+            int l = (int)Math.Round(frameTopLeft.X) - window.Left;
+            int t = (int)Math.Round(frameTopLeft.Y) - window.Top;
+            int r = (int)Math.Round(frameBottomRight.X) - window.Left;
+            int b = (int)Math.Round(frameBottomRight.Y) - window.Top;
+            if (Math.Min(width, r) <= Math.Max(0, l) || Math.Min(height, b) <= Math.Max(0, t))
             {
                 return;
             }
@@ -480,6 +597,12 @@ namespace RetroBar.Utilities
                     frameBottomRight = element.PointToScreen(held.Rect.BottomRight);
                 }
 
+                if (Native.TryGetValue(element, out _))
+                {
+                    UpdateNative(element, popup, frameTopLeft, frameBottomRight, EffectiveOpacity(element) >= DirectMinOpacity || ForcedOn.TryGetValue(element, out _));
+                    return;
+                }
+
                 if (direct && Shrunk.TryGetValue(element, out _))
                 {
                     ApplyDirect(popup, window, new Point(window.Left, window.Top), new Point(window.Left + 1, window.Top + 1), 0, toDevice.M11, true);
@@ -489,6 +612,11 @@ namespace RetroBar.Utilities
 
                 if (direct)
                 {
+                    if (NoReflectionElements.TryGetValue(element, out _))
+                    {
+                        SetPropW(popup, "OpenGlass.NoReflection", new IntPtr(1));
+                    }
+
                     // The system draws the blur in the popup's own window, in the shape of the frame (a slide over the taskbar cuts it with the
                     // window's region, as it cuts the popup); the blur window of the old way is not wanted.
                     ApplyDirect(popup, window, frameTopLeft, frameBottomRight,

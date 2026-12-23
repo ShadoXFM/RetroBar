@@ -118,6 +118,10 @@ namespace RetroBar.Controls
                 return;
             }
 
+            // The processor's load comes from the same reader as the GPU's and the disk's (see SystemLoadMonitor).
+            SystemLoadMonitor.Acquire();
+            _loadAcquired = true;
+
             UpdateTemperature();
 
             _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -125,10 +129,17 @@ namespace RetroBar.Controls
             _timer.Start();
         }
 
+        private bool _loadAcquired;
+
         private void Stop()
         {
             _timer?.Stop();
             _timer = null;
+            if (_loadAcquired)
+            {
+                _loadAcquired = false;
+                SystemLoadMonitor.Release();
+            }
 
             _graphOpenTimer?.Stop();
             _graphCloseTimer?.Stop();
@@ -313,7 +324,7 @@ namespace RetroBar.Controls
                     // The name is not shown.
                 }
 
-                name = System.Text.RegularExpressions.Regex.Replace(name ?? "CPU", @"\((R|TM)\)|\bProcessor\b|\bCPU\b", " ", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                name = System.Text.RegularExpressions.Regex.Replace(name ?? "CPU", @"\((R|TM)\)|\bProcessor\b|\bCPU\b|\b\d+-Core\b", " ", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                 return _processorName = System.Text.RegularExpressions.Regex.Replace(name, @"\s+", " ").Trim();
             }
         }
@@ -327,7 +338,9 @@ namespace RetroBar.Controls
             CpuTemperatureHistory.Sample[] samples = CpuTemperatureHistory.Last();
             if (_celsius.HasValue)
             {
-                GraphHeader.Text = $"{Degrees(_celsius.Value)} · {ProcessorName}";
+                // The load and the processor's name: the temperature is on the bar already, and is left out to save room.
+                GraphHeader.Text = SystemLoadMonitor.CpuPercent is double busy ? $"{Math.Round(busy)}% \u00b7 {ProcessorName}" : ProcessorName;
+                GraphBrand.Brand = BrandLogos.ForProcessor(ProcessorName);
             }
 
             // Each its own text, to be spread across the width: the word in the theme's font, the temperature in Tahoma bold as the others.

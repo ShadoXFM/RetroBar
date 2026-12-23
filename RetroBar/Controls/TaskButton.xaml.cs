@@ -370,6 +370,7 @@ namespace RetroBar.Controls
 
             InitIconOnly();
             RefreshGroup();
+            Utilities.BadgeMemory.Restore(Window);
             UpdateBadge(false);
 
             // A button recreated because the user just dragged it somewhere else isn't a new window
@@ -479,7 +480,11 @@ namespace RetroBar.Controls
 
             if (e.PropertyName == "OverlayIcon")
             {
-                Dispatcher.BeginInvoke(new Action(() => UpdateBadge(true)));
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    Utilities.BadgeMemory.Remember(Window);
+                    UpdateBadge(true);
+                }));
             }
         }
 

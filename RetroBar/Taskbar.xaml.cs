@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using ManagedShell;
 using ManagedShell.AppBar;
 using ManagedShell.Common.Helpers;
@@ -94,12 +94,89 @@ namespace RetroBar
                 // Whichever of them is the last in the tray box has room at its right.
                 CpuTempDisplayControl.TrayRoom = !_windows11Applied && !RamDisplayControl.IsVisible && !NetworkDisplayControl.IsVisible ? Controls.RamDisplay.TrayRoomSize : 0;
 
-                // The graphs and the weather in words are the Windows 11 style's.
-                bool details = _windows11Applied && Settings.Instance.WidgetDetails;
-                WeatherDisplayControl.Details = details;
-                CpuTempDisplayControl.Details = details;
-                RamDisplayControl.Details = details;
-                NetworkDisplayControl.Details = details;
+                // The graphs and the weather in words are the Windows 11 style's, each with an option of its own.
+                WeatherDisplayControl.Details = _windows11Applied && Settings.Instance.WidgetDetails;
+                bool graphs = _windows11Applied && Settings.Instance.WidgetGraphs;
+                CpuTempDisplayControl.Details = graphs;
+                RamDisplayControl.Details = graphs;
+                NetworkDisplayControl.Details = graphs;
+                UpdateWidgetGraphSizes();
+            }
+        }
+
+        // The small graphs of the widgets (the CPU temperature's, the memory's, the network's, the graphics card's and the disk's): looked for in
+        // the visual tree each time (a control that is not shown has none yet, until it is laid out, so they are not all there at the start).
+        private readonly System.Collections.Generic.List<Controls.Sparkline> _widgetGraphs = new System.Collections.Generic.List<Controls.Sparkline>();
+        private readonly System.Collections.Generic.HashSet<Controls.Sparkline> _hookedGraphs = new System.Collections.Generic.HashSet<Controls.Sparkline>();
+        private bool _graphPassQueued;
+
+        private void CollectWidgetGraphs()
+        {
+            static void Collect(System.Windows.DependencyObject parent, System.Collections.Generic.List<Controls.Sparkline> found)
+            {
+                for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+                {
+                    System.Windows.DependencyObject child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
+                    if (child is Controls.Sparkline line)
+                    {
+                        found.Add(line);
+                    }
+
+                    Collect(child, found);
+                }
+            }
+
+            _widgetGraphs.Clear();
+            Collect(WeatherGroup, _widgetGraphs);
+            foreach (Controls.Sparkline line in _widgetGraphs)
+            {
+                if (_hookedGraphs.Add(line))
+                {
+                    line.IsVisibleChanged += (sender, args) => UpdateWidgetGraphSizes();
+                }
+            }
+        }
+
+        private const double WidgetGraphWidth = 18;
+        private const double WideWidgetGraphWidth = 32;
+
+        // With two graphs or fewer on the bar there is room: they are wider.
+        private void UpdateWidgetGraphSizes()
+        {
+            CollectWidgetGraphs();
+            if (!_graphPassQueued)
+            {
+                // And again when the window is idle: what has just been shown is laid out then.
+                _graphPassQueued = true;
+                Dispatcher.BeginInvoke(new System.Action(() =>
+                {
+                    _graphPassQueued = false;
+                    CollectWidgetGraphs();
+                    ApplyWidgetGraphSizes();
+                }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            }
+
+            ApplyWidgetGraphSizes();
+        }
+
+        private void ApplyWidgetGraphSizes()
+        {
+            int shown = 0;
+            foreach (Controls.Sparkline line in _widgetGraphs)
+            {
+                if (line.IsVisible)
+                {
+                    shown++;
+                }
+            }
+
+            double width = shown > 0 && shown <= 2 ? WideWidgetGraphWidth : WidgetGraphWidth;
+            foreach (Controls.Sparkline line in _widgetGraphs)
+            {
+                if (line.Width != width)
+                {
+                    line.Width = width;
+                }
             }
         }
 
@@ -155,6 +232,9 @@ namespace RetroBar
             InitializeComponent();
             RamDisplayControl.IsVisibleChanged += (s, e) => UpdateTrayContentFlags();
             NetworkDisplayControl.IsVisibleChanged += (s, e) => UpdateTrayContentFlags();
+            Loaded += (s, e) => UpdateWidgetGraphSizes();
+            GpuDisplayControl.IsVisibleChanged += (s, e) => UpdateWidgetGraphSizes();
+            DiskDisplayControl.IsVisibleChanged += (s, e) => UpdateWidgetGraphSizes();
             DataContext = _shellManager;
             StartButton.StartMenuMonitor = startMenuMonitor;
 
@@ -180,6 +260,9 @@ namespace RetroBar
             StartWorkAreaWatchdog();
 
             AutoHideElement = TaskbarContentControl;
+
+            // The faint light of the things on the bar, on its edge (see TaskbarReflection).
+            TaskbarReflection.Attach(TaskbarDock, () => AppBarEdge);
 
             // The gradient across the taskbar starts at the weather widget, which is only known after layout.
             Loaded += (s, e) => TaskbarContentControl.LayoutUpdated += (s2, e2) => UpdateGradient();
@@ -415,7 +498,7 @@ namespace RetroBar
             {
                 PeekDuringAutoHide();
             }
-            else if (e.PropertyName == nameof(Settings.AllowBlurBehind))
+            else if (e.PropertyName == nameof(Settings.AllowBlurBehind) || e.PropertyName == nameof(Settings.TransparentTaskbar))
             {
                 UpdateBlur();
             }
@@ -773,15 +856,6 @@ namespace RetroBar
             {
                 UpdateAvailableMenuItem.Visibility = Visibility.Visible;
             }
-
-            if (NativeMethods.GetAsyncKeyState((int)System.Windows.Forms.Keys.ShiftKey) < 0 && Settings.Instance.ShowExitMenuItem)
-            {
-                RestartMenuItem.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                RestartMenuItem.Visibility = Visibility.Collapsed;
-            }
         }
 
         private void SetTimeMenuItem_OnClick(object sender, RoutedEventArgs e)
@@ -1039,7 +1113,7 @@ namespace RetroBar
         private bool AllowsBlur()
         {
             // A theme can say it does not want the blur (AllowsBlurBehind = False), for a glass that is only see-through (Windows XFM Aero).
-            return Settings.Instance.AllowBlurBehind &&
+            return Settings.Instance.AllowBlurBehind && !Settings.Instance.TransparentTaskbar &&
                    (Application.Current.FindResource("AllowsTransparency") as bool? ?? false) &&
                    (Application.Current.TryFindResource("AllowsBlurBehind") as bool? ?? true);
         }

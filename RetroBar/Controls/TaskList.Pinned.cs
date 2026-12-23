@@ -109,6 +109,7 @@ namespace RetroBar.Controls
                     () => IconOnly && _mergedItems != null && Host?.Orientation != System.Windows.Controls.Orientation.Vertical,
                     (data, index, positions) => new MergedDropHandler(this).MoveToPlace(data, index, positions),
                     on => SetDragRoom(on));
+                _liveDrag.MarginsReleased += () => Dispatcher.BeginInvoke(new Action(SetTaskButtonWidth), System.Windows.Threading.DispatcherPriority.Background);
                 TasksList.ItemsSource = _mergedItems;
                 RebuildMerged();
             }

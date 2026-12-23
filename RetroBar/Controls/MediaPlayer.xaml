@@ -128,13 +128,13 @@
                         <RowDefinition Height="*" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <Rectangle x:Name="VuMeterFillLeft"
+                    <controls:VuBar x:Name="VuMeterFillLeft"
                                Grid.Row="0"
                                HorizontalAlignment="Left"
                                Width="0"
                                Opacity="1"
                                Fill="{DynamicResource VuMeterAccentBrush}" />
-                    <Rectangle x:Name="VuMeterFillRight"
+                    <controls:VuBar x:Name="VuMeterFillRight"
                                Grid.Row="1"
                                HorizontalAlignment="Left"
                                Width="0"
@@ -144,6 +144,8 @@
             </Canvas>
             <!-- Own dedicated clip for the marquee text, now that TrackTextHost itself is no
                  longer clipped (see VuMeterContainer's own remarks above). -->
+            <!-- The soft shadow of the track text (not of the meter above). -->
+            <controls:SoftShadowLayer Source="{Binding ElementName=TrackTextClip}" />
             <Border x:Name="TrackTextClip" SizeChanged="TrackTextClip_OnSizeChanged">
                 <!-- A Canvas measures and arranges its children at their full natural
                      size, so the track text is never squeezed down to the visible
@@ -210,10 +212,19 @@
                      another one that has a padding: it was not drawn at all that way at 125% (nothing red where it should be, with it
                      colored), and what showed of the frame's outline there was the black of the shadow's rectangle. -->
                 <!-- The frame is the theme's (MediaPopupFrame: the four-line bevel in the classic themes, glass in Windows XFM Aero). -->
+                <!-- The halo of a Spotify track, in the cover's colours (see ApplySeekHalo): a light from the cover over the whole of the frame, to
+                     its outline, fading to nothing at the edges. It is under the frame (whose glass and content are over it: the cover and the
+                     lyrics are not tinted), not in what the frame holds, which stops short of the outline. -->
+                <Border x:Name="SeekHalo"
+                        Margin="10"
+                        CornerRadius="7"
+                        Opacity="0"
+                        IsHitTestVisible="False" />
                 <ContentControl x:Name="SeekFrame"
                                 Style="{DynamicResource MediaPopupFrame}"
                                 Tag="Attached"
                                 Margin="10">
+                              <Grid>
                               <StackPanel Orientation="Vertical">
                                 <!-- Plain Image with Stretch="Uniform" (fit the whole image, no
                                      cropping) - unlike UniformToFill, Uniform never crops, so it
@@ -351,6 +362,10 @@
                                                 SizeChanged="SeekClip_OnSizeChanged">
                                             <Grid>
                                             <Canvas Height="{Binding ActualHeight, ElementName=SeekTitleText}">
+                                                <!-- What slides the line (see SeekSlideXProperty): the line's own RenderTransform is the monitor file's. -->
+                                                <Canvas.RenderTransform>
+                                                    <TranslateTransform />
+                                                </Canvas.RenderTransform>
                                                 <TextBlock x:Name="SeekTitleText"
                                                            Canvas.Left="0"
                                                            Canvas.Top="0"
@@ -378,6 +393,10 @@
                                                 SizeChanged="SeekClip_OnSizeChanged">
                                             <Grid>
                                             <Canvas Height="{Binding ActualHeight, ElementName=SeekArtistText}">
+                                                <!-- What slides the line (see SeekSlideXProperty): the line's own RenderTransform is the monitor file's. -->
+                                                <Canvas.RenderTransform>
+                                                    <TranslateTransform />
+                                                </Canvas.RenderTransform>
                                                 <TextBlock x:Name="SeekArtistText"
                                                            Canvas.Left="0"
                                                            Canvas.Top="0"
@@ -405,9 +424,8 @@
                                           Grid.Column="1"
                                           Margin="0,0,6,0"
                                           VerticalAlignment="Center">
-                                        <Path x:Name="SeekSpectrum"
+                                        <controls:SpectrumBars x:Name="SeekSpectrum"
                                               VerticalAlignment="Center"
-                                              Stretch="None"
                                               SnapsToDevicePixels="True"
                                               UseLayoutRounding="True"
                                               Fill="{Binding Foreground, ElementName=SeekTitleText}"
@@ -522,6 +540,7 @@
                                                utilities:MonitorOffset.Tag="MediaSeekTimeText" />
                                 </StackPanel>
                               </StackPanel>
+                              </Grid>
                 </ContentControl>
                 </Grid>
             </Grid>

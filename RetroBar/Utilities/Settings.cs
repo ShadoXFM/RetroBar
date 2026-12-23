@@ -196,13 +196,21 @@ namespace RetroBar.Utilities
             set => Set(ref _showCpuTemp, value);
         }
 
-        // The Windows 11 style: a small graph to the right of each temperature (the weather's, the CPU's) and of the memory in use, and the weather
-        // in words after the weather's temperature.
+        // The Windows 11 style: the weather in words after the weather's temperature.
         private bool _widgetDetails;
         public bool WidgetDetails
         {
             get => _widgetDetails;
             set => Set(ref _widgetDetails, value);
+        }
+
+        // The Windows 11 style: a small graph to the right of the CPU's temperature, of the memory in use and of the network speed. (Its own option:
+        // it was part of WidgetDetails, with the weather in words.)
+        private bool _widgetGraphs = true;
+        public bool WidgetGraphs
+        {
+            get => _widgetGraphs;
+            set => Set(ref _widgetGraphs, value);
         }
 
         // The speed of the network connection, after the memory (see NetworkDisplay).
@@ -219,6 +227,22 @@ namespace RetroBar.Utilities
         {
             get => _showRam;
             set => Set(ref _showRam, value);
+        }
+
+        // How busy the graphics card is, after the network speed (see LoadDisplay).
+        private bool _showGpu = true;
+        public bool ShowGpu
+        {
+            get => _showGpu;
+            set => Set(ref _showGpu, value);
+        }
+
+        // How busy the disks are, after the graphics card (see LoadDisplay).
+        private bool _showDisk = true;
+        public bool ShowDisk
+        {
+            get => _showDisk;
+            set => Set(ref _showDisk, value);
         }
 
         // Which audio device the media player's VU meter listens to, matched against device names
@@ -425,6 +449,14 @@ namespace RetroBar.Utilities
             set => Set(ref _allowFontSmoothingMenu, value);
         }
 
+        // The menus are the system's own (see NativeMenu), not drawn by RetroBar.
+        private bool _nativeMenus = true;
+        public bool NativeMenus
+        {
+            get => _nativeMenus;
+            set => Set(ref _nativeMenus, value);
+        }
+
         private bool _useSoftwareRendering = false;
         public bool UseSoftwareRendering
         {
@@ -591,6 +623,78 @@ namespace RetroBar.Utilities
         {
             get => _startButtonLook;
             set => SetEnum(ref _startButtonLook, value);
+        }
+
+        // A faint reflection over each tab, pinned program, tray icon and widget, along the edge of the taskbar (see TaskbarReflection).
+        // The icon of a tab reflected on the glass under it (see TaskButton.UpdateIconReflection).
+        private bool _tabIconReflection = true;
+        public bool TabIconReflection
+        {
+            get => _tabIconReflection;
+            set => Set(ref _tabIconReflection, value);
+        }
+
+        // Big soft shadows behind the text and the icons of the trays (the widgets, the notification icons, the clock): see Taskbar.xaml.
+        private bool _traySoftShadows = true;
+        public bool TraySoftShadows
+        {
+            get => _traySoftShadows;
+            set => Set(ref _traySoftShadows, value);
+        }
+
+        // The icons of the tabs and pinned programs rise as the mouse comes near them, like the macOS dock (see TaskList.HoverLift.cs).
+        private bool _tabHoverLift = true;
+        public bool TabHoverLift
+        {
+            get => _tabHoverLift;
+            set => Set(ref _tabHoverLift, value);
+        }
+
+        // The glass of the taskbar (the Windows XFM Aero theme's): how strong the picture of the glass and its streaks of light are (1 = as the
+        // theme has them; the line along the bar's edge is not part of it).
+        private double _taskbarGlassTexture = 1.0;
+        public double TaskbarGlassTexture
+        {
+            get => _taskbarGlassTexture;
+            set => Set(ref _taskbarGlassTexture, Math.Clamp(value, 0.0, 1.0));
+        }
+
+        // A taskbar that is only see-through, with no glass (no blur, no glass picture): the dark tint under it is as strong as the opacity says.
+        private bool _transparentTaskbar = false;
+        public bool TransparentTaskbar
+        {
+            get => _transparentTaskbar;
+            set => Set(ref _transparentTaskbar, value);
+        }
+
+        private double _transparentTaskbarOpacity = 0.0;
+        public double TransparentTaskbarOpacity
+        {
+            get => _transparentTaskbarOpacity;
+            set => Set(ref _transparentTaskbarOpacity, Math.Clamp(value, 0.0, 1.0));
+        }
+
+        // The desktop background drawn on the taskbar, blurred (the blur radius; 0 is none) - see TaskbarWallpaper.
+        private double _taskbarBlur = 0.0;
+        public double TaskbarBlur
+        {
+            get => _taskbarBlur;
+            set => Set(ref _taskbarBlur, Math.Clamp(value, 0.0, 40.0));
+        }
+
+        // The strip at the top of the desktop background behind the taskbar, instead of the one at the bottom, behind the bar itself.
+        private bool _taskbarWallpaperTop = false;
+        public bool TaskbarWallpaperTop
+        {
+            get => _taskbarWallpaperTop;
+            set => Set(ref _taskbarWallpaperTop, value);
+        }
+
+        private bool _taskbarReflections = true;
+        public bool TaskbarReflections
+        {
+            get => _taskbarReflections;
+            set => Set(ref _taskbarReflections, value);
         }
 
         private bool _showTaskBadges = true;
