@@ -50,6 +50,81 @@ namespace RetroBar.Controls
             }
         }
 
+        // The two-row look on the bar (Taskbar.Stats.cs): the memory, and under it the graphics card's own, which comes from the reader of
+        // the loads (held on to while this look is on).
+        private bool _compact;
+        private bool _loadAcquired;
+        public bool Compact
+        {
+            get => _compact;
+            set
+            {
+                _compact = value;
+                RamChip.Visibility = RamText.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+                Stats.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+                HoldLoadReader(value && _timer != null);
+                if (!value)
+                {
+                    StatRows.StopReflecting(this);
+                }
+
+                if (_timer != null)
+                {
+                    ShowPercent();
+                }
+            }
+        }
+
+        private void HoldLoadReader(bool hold)
+        {
+            if (hold == _loadAcquired)
+            {
+                return;
+            }
+
+            _loadAcquired = hold;
+            if (hold)
+            {
+                SystemLoadMonitor.Acquire();
+            }
+            else
+            {
+                SystemLoadMonitor.Release();
+            }
+        }
+
+        private void ShowStats()
+        {
+            const double Gigabyte = 1073741824.0;
+            var columns = new[]
+            {
+                new StatRows.Column("VRAM"),
+                new StatRows.Column(Gap: 4, Drawn: typeof(StatRows.MeterCell)),
+                new StatRows.Column("100%", Right: true, Gap: 3),
+                new StatRows.Column($"{(_totalGb >= 100 ? 888.8 : 88.8):0.0}/{(_totalGb >= 100 ? 888 : 88)} GB", Right: true, Gap: 6),
+            };
+
+            static StatRows.Cell[] Row(string name, double percent, double used, double total) => new StatRows.Cell[]
+            {
+                new StatRows.TextCell((name, StatTone.Label)),
+                new StatRows.MeterCell(percent),
+                new StatRows.TextCell(($"{Math.Round(percent)}%", StatRows.LoadTone(percent))),
+                new StatRows.TextCell(($"{used:0.0}/{Math.Round(total)}", StatTone.Normal), (" GB", StatTone.Dim)),
+            };
+
+            StatRows.Cell[] memory = Row("RAM", _percent ?? 0, _usedGb, _totalGb);
+            if (SystemLoadMonitor.GpuMemoryBytes is double held && SystemLoadMonitor.GpuMemoryTotalBytes is double has && has > 0)
+            {
+                Stats.Show(columns, memory, Row("VRAM", Math.Min(100, held * 100 / has), held / Gigabyte, has / Gigabyte));
+            }
+            else
+            {
+                Stats.Show(columns, memory);
+            }
+
+            Stats.Reflect(this);
+        }
+
         private void UpdateGraphLine()
         {
             if (_details)
@@ -107,6 +182,7 @@ namespace RetroBar.Controls
                 return;
             }
 
+            HoldLoadReader(_compact);
             UpdateMemory();
 
             _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -118,6 +194,7 @@ namespace RetroBar.Controls
         {
             _timer?.Stop();
             _timer = null;
+            HoldLoadReader(false);
 
             _graphOpenTimer?.Stop();
             _graphCloseTimer?.Stop();
@@ -162,6 +239,11 @@ namespace RetroBar.Controls
             if (_percent.HasValue)
             {
                 RamText.Text = $"{Math.Round(_percent.Value)}%";
+                if (_compact)
+                {
+                    ShowStats();
+                }
+
                 Visibility = Visibility.Visible;
             }
             else
@@ -312,6 +394,18 @@ namespace RetroBar.Controls
         private void RefreshGraph()
         {
             string Percent(double value) => $"{Math.Round(value)}%";
+
+            // The graphics memory's, under the memory's (while the card's readings are taken at all).
+            if (SystemLoadMonitor.GpuMemoryBytes is double held && SystemLoadMonitor.GpuMemoryTotalBytes is double has && has > 0)
+            {
+                VramBlock.Visibility = Visibility.Visible;
+                VramBlock.Show(BrandLogos.ForGpu(SystemLoadMonitor.GpuName), $"{held / 1073741824.0:0.0} GB \u00b7 {SystemLoadMonitor.GpuName}",
+                    SystemLoadMonitor.GpuMemory);
+            }
+            else
+            {
+                VramBlock.Visibility = Visibility.Collapsed;
+            }
 
             Graph.Refresh();
             RamHistory.Sample[] samples = RamHistory.Last();

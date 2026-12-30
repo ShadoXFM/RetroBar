@@ -39,6 +39,61 @@ namespace RetroBar.Controls
             }
         }
 
+        // The two-row look on the bar (Taskbar.Stats.cs): the processor's line, with its load beside the temperature. It is there
+        // with no temperature too (the helper not running), and takes only the pointer of its own row (the graphics card's is under it).
+        private bool _compact;
+        public bool Compact
+        {
+            get => _compact;
+            set
+            {
+                _compact = value;
+                CpuTempChip.Visibility = CpuTempText.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+                CpuStats.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+                HitArea.Margin = new Thickness(-3, -24, -3, value ? 0 : -24);
+                if (!value)
+                {
+                    StatRows.StopReflecting(this);
+                }
+
+                if (_timer != null)
+                {
+                    ShowTemperature();
+                }
+            }
+        }
+
+        private void ShowStats()
+        {
+            bool fahrenheit = Settings.Instance.WeatherUseFahrenheit;
+            CpuStats.Alone = !Settings.Instance.ShowGpu;
+            CpuStats.Show(LoadColumns(fahrenheit), LoadRow("CPU", SystemLoadMonitor.CpuPercent, _celsius, fahrenheit));
+            // (The graphics card's light is over the same stretch of the edge: each a little weaker.)
+            CpuStats.Reflect(this, 0.65);
+        }
+
+        // The columns and a line of them, for the processor and the graphics card alike.
+        internal static StatRows.Column[] LoadColumns(bool fahrenheit) => new[]
+        {
+            new StatRows.Column("GPU"),
+            new StatRows.Column(Gap: 4, Drawn: typeof(StatRows.MeterCell)),
+            new StatRows.Column("100%", Right: true, Gap: 3),
+            new StatRows.Column(fahrenheit ? "188°F" : "88°C", Right: true, Gap: 6),
+        };
+
+        internal static StatRows.Cell[] LoadRow(string name, double? load, double? celsius, bool fahrenheit)
+        {
+            StatTone heat = celsius is double c ? StatRows.HeatTone(c) : StatTone.Dim;
+            double? degrees = fahrenheit ? celsius * 9 / 5 + 32 : celsius;
+            return new StatRows.Cell[]
+            {
+                new StatRows.TextCell((name, StatTone.Label)),
+                new StatRows.MeterCell(load ?? 0),
+                new StatRows.TextCell((load is double l ? $"{Math.Round(l)}%" : "–", load is double p ? StatRows.LoadTone(p) : StatTone.Dim)),
+                new StatRows.TextCell((degrees is double d ? $"{Math.Round(d)}" : "–", heat), (fahrenheit ? "°F" : "°C", StatTone.Dim)),
+            };
+        }
+
         private void UpdateGraphLine()
         {
             if (_details)
@@ -86,7 +141,7 @@ namespace RetroBar.Controls
 
         private void Settings_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(Settings.WeatherUseFahrenheit))
+            if (e.PropertyName is nameof(Settings.WeatherUseFahrenheit) or nameof(Settings.ShowGpu))
             {
                 if (_timer != null)
                 {
@@ -165,7 +220,12 @@ namespace RetroBar.Controls
         // In the unit of the weather's setting (Settings.WeatherUseFahrenheit, "Use Fahrenheit" for both temperatures).
         private void ShowTemperature()
         {
-            if (_celsius.HasValue)
+            if (_compact)
+            {
+                ShowStats();
+                Visibility = Visibility.Visible;
+            }
+            else if (_celsius.HasValue)
             {
                 double value = Settings.Instance.WeatherUseFahrenheit ? _celsius.Value * 9 / 5 + 32 : _celsius.Value;
                 CpuTempText.Text = $"{Math.Round(value)}°";
@@ -179,6 +239,17 @@ namespace RetroBar.Controls
 
             SetIsCpuTempShown(Visibility == Visibility.Visible);
         }
+
+        // The graphics card's widget, whose graph is in this popup too: the pointer on it counts as on this one (see LoadDisplay.PopupHost).
+        internal FrameworkElement Partner { get; set; }
+
+        private bool PointerOnWidgets => IsMouseOver || Partner?.IsMouseOver == true;
+
+        internal void PartnerEntered() => CpuTempPanel_OnMouseEnter(this, null);
+
+        internal void PartnerLeft() => ScheduleGraphClose();
+
+        private static bool HasGpu => Settings.Instance.ShowGpu && SystemLoadMonitor.GpuPercent.HasValue;
 
         // The graph: opens when the pointer rests on the widget, closes shortly after it leaves the widget and the popup, as the weather's
         // forecast does (see WeatherDisplay).
@@ -222,7 +293,7 @@ namespace RetroBar.Controls
         // The Start menu has gone with the pointer on this widget: it opens its popup as if the pointer had just come on it.
         private void OnStartMenuClosed()
         {
-            if (IsVisible && IsMouseOver)
+            if (IsVisible && PointerOnWidgets)
             {
                 CpuTempPanel_OnMouseEnter(this, null);
             }
@@ -269,7 +340,7 @@ namespace RetroBar.Controls
         // again after the same delay.
         private void CloseUnlessPointerIsOver()
         {
-            if (IsMouseOver || _slide.PointerOverWindow())
+            if (PointerOnWidgets || _slide.PointerOverWindow())
             {
                 _graphCloseTimer.Start();
                 return;
@@ -280,7 +351,7 @@ namespace RetroBar.Controls
 
         private void OpenGraph()
         {
-            if ((GraphPopup.IsOpen && !_slide.Closing) || !IsMouseOver || !_celsius.HasValue)
+            if ((GraphPopup.IsOpen && !_slide.Closing) || !PointerOnWidgets || (!_celsius.HasValue && !SystemLoadMonitor.CpuPercent.HasValue && !HasGpu))
             {
                 return;
             }
@@ -288,7 +359,7 @@ namespace RetroBar.Controls
             // One at a time with the weather's forecast: if that is open it slides away first (see HoverPopups).
             HoverPopups.Open(_slide, () =>
             {
-                if (!IsMouseOver)
+                if (!PointerOnWidgets)
                 {
                     return;
                 }
@@ -329,25 +400,33 @@ namespace RetroBar.Controls
             }
         }
 
+        // "62\u00b0 \u00b7 AMD Ryzen 5 5600X": the temperature in the weather's unit, then the name; the name alone where there is no temperature.
+        internal static string Header(double? celsius, string name) => celsius is double c
+            ? $"{Math.Round(Settings.Instance.WeatherUseFahrenheit ? c * 9 / 5 + 32 : c)}\u00b0 \u00b7 {name}"
+            : name;
+
         private void RefreshGraph()
         {
-            double InUnit(double celsius) => Settings.Instance.WeatherUseFahrenheit ? celsius * 9 / 5 + 32 : celsius;
-            string Degrees(double celsius) => $"{Math.Round(InUnit(celsius))}°";
-
-            Graph.Refresh();
-            CpuTemperatureHistory.Sample[] samples = CpuTemperatureHistory.Last();
-            if (_celsius.HasValue)
+            // The graphics card's, under the processor's.
+            GpuBlock.Visibility = HasGpu ? Visibility.Visible : Visibility.Collapsed;
+            if (HasGpu)
             {
-                // The load and the processor's name: the temperature is on the bar already, and is left out to save room.
-                GraphHeader.Text = SystemLoadMonitor.CpuPercent is double busy ? $"{Math.Round(busy)}% \u00b7 {ProcessorName}" : ProcessorName;
-                GraphBrand.Brand = BrandLogos.ForProcessor(ProcessorName);
+                GpuBlock.Show(BrandLogos.ForGpu(SystemLoadMonitor.GpuName),
+                    Header(SystemLoadMonitor.GpuCelsius, SystemLoadMonitor.GpuName), SystemLoadMonitor.Gpu);
             }
 
-            // Each its own text, to be spread across the width: the word in the theme's font, the temperature in Tahoma bold as the others.
-            void Stat(TextBlock block, string key, string fallback, double? celsius)
+            Graph.History = SystemLoadMonitor.Cpu;
+            Graph.Refresh();
+            UsageHistory.Sample[] samples = SystemLoadMonitor.Cpu.Last();
+            GraphHeader.Text = Header(_celsius, ProcessorName);
+            GraphBrand.Brand = BrandLogos.ForProcessor(ProcessorName);
+
+            // Each its own text, to be spread across the width: the word in the theme's font, the percentage in Tahoma bold as the others.
+            string Percent(double value) => $"{Math.Round(value)}%";
+            void Stat(TextBlock block, string key, string fallback, double? value)
             {
                 // Left as it is while it reads the same, so the line is not laid out and drawn again every two seconds.
-                string reading = celsius == null ? null : (TryFindResource(key) as string ?? fallback) + Degrees(celsius.Value);
+                string reading = value == null ? null : (TryFindResource(key) as string ?? fallback) + Percent(value.Value);
                 if (reading == (block.Tag as string))
                 {
                     return;
@@ -355,23 +434,23 @@ namespace RetroBar.Controls
 
                 block.Tag = reading;
                 block.Inlines.Clear();
-                if (celsius == null)
+                if (value == null)
                 {
                     return;
                 }
 
                 string[] parts = (TryFindResource(key) as string ?? fallback).Split("{0}");
                 block.Inlines.Add(new System.Windows.Documents.Run(parts[0]));
-                block.Inlines.Add(new System.Windows.Documents.Run(Degrees(celsius.Value)) { FontFamily = (TryFindResource("WidgetBoldFontFamily") as System.Windows.Media.FontFamily ?? new System.Windows.Media.FontFamily("Tahoma")), FontWeight = TryFindResource("WidgetFontWeight") is FontWeight weight ? weight : FontWeights.Bold });
+                block.Inlines.Add(new System.Windows.Documents.Run(Percent(value.Value)) { FontFamily = (TryFindResource("WidgetBoldFontFamily") as System.Windows.Media.FontFamily ?? new System.Windows.Media.FontFamily("Tahoma")), FontWeight = TryFindResource("WidgetFontWeight") is FontWeight weight ? weight : FontWeights.Bold });
                 if (parts.Length > 1 && parts[1].Length > 0)
                 {
                     block.Inlines.Add(new System.Windows.Documents.Run(parts[1]));
                 }
             }
 
-            Stat(GraphMin, "cpu_temp_graph_min", "Min {0}", samples.Length == 0 ? null : samples.Min(s => s.Celsius));
-            Stat(GraphAverage, "cpu_temp_graph_average", "Average {0}", samples.Length == 0 ? null : samples.Average(s => s.Celsius));
-            Stat(GraphMax, "cpu_temp_graph_max", "Max {0}", samples.Length == 0 ? null : samples.Max(s => s.Celsius));
+            Stat(GraphMin, "cpu_temp_graph_min", "Min {0}", samples.Length == 0 ? null : samples.Min(s => s.Value));
+            Stat(GraphAverage, "cpu_temp_graph_average", "Average {0}", samples.Length == 0 ? null : samples.Average(s => s.Value));
+            Stat(GraphMax, "cpu_temp_graph_max", "Max {0}", samples.Length == 0 ? null : samples.Max(s => s.Value));
         }
 
         // On a taskbar at the bottom: how far the popup's window reaches below the taskbar's top, so that only what is above it shows while

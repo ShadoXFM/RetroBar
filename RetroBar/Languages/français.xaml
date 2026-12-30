@@ -50,6 +50,11 @@
     <s:String x:Key="show_cpu_temp">Afficher la température du _CPU</s:String>
     <s:String x:Key="widget_details">Style Windows 11 : _météo en toutes lettres</s:String>
     <s:String x:Key="widget_details_tip">Dans le style Windows 11, la météo en toutes lettres après la température.</s:String>
+    <s:String x:Key="widget_two_rows">Style Windows 11 : infos du PC sur _deux lignes</s:String>
+    <s:String x:Key="media_glass_pane">Panneau de verre derrière le lecteur multimédia</s:String>
+    <s:String x:Key="media_glass_tint">Teinter l’arrière du lecteur avec la couleur de la pochette</s:String>
+    <s:String x:Key="media_art_fade">Adoucir les bords de la pochette en flou</s:String>
+    <s:String x:Key="widget_two_rows_tip">Dans le style Windows 11, le processeur, la carte graphique, la mémoire et le réseau sur deux lignes avec des jauges. Décoché, une seule ligne comme avant.</s:String>
     <s:String x:Key="widget_graphs">Style Windows 11 : _graphiques à côté des widgets</s:String>
     <s:String x:Key="widget_graphs_tip">Dans le style Windows 11, un petit graphique à droite de la température du processeur, de la mémoire utilisée et du débit réseau.</s:String>
     <s:String x:Key="show_ram">Afficher la _mémoire utilisée</s:String>
@@ -96,6 +101,7 @@
     <s:String x:Key="transparent_taskbar_opacity">_Opacité :</s:String>
     <s:String x:Key="taskbar_glass">Verre de la barre</s:String>
     <s:String x:Key="taskbar_glass_texture">_Texture du verre :</s:String>
+    <s:String x:Key="glass_texture_position">Position de la texture, écran {0} :</s:String>
     <s:String x:Key="taskbar_reflections">Afficher des _reflets au-dessus des éléments de la barre</s:String>
     <s:String x:Key="show_program_name_on_tabs">Nommer les onglets d’après le _programme plutôt que le titre de la fenêtre</s:String>
     <s:String x:Key="group_task_windows">_Regrouper les fenêtres d’une même application en un onglet</s:String>

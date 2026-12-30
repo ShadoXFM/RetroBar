@@ -78,6 +78,9 @@ namespace RetroBar
 
             InitializeComponent();
 
+            // Room for the title, the tabs' headers and the buttons under them.
+            FirstTabContent.MaxHeight = Math.Max(300, SystemParameters.WorkArea.Height - 140);
+
             LoadPreviewHeight();
             LoadAutoStart();
             LoadLanguages();
@@ -88,6 +91,7 @@ namespace RetroBar
             LoadWidth();
             LoadAppInfo();
             LoadClockActions();
+            LoadGlassShifts();
 
             Settings.Instance.PropertyChanged += Settings_PropertyChanged;
         }
@@ -107,7 +111,39 @@ namespace RetroBar
             {
                 LoadAppInfo();
                 LoadClockActions();
+                LoadGlassShifts();
             }
+        }
+
+        /// <summary>The position of the glass's streaks on one display, as its slider has it.</summary>
+        public sealed class GlassShift
+        {
+            private readonly string _device;
+
+            public GlassShift(string device, string label)
+            {
+                _device = device;
+                Label = label;
+            }
+
+            public string Label { get; }
+
+            // (The streaks come round again after 1130: a place from the file outside it is the same as one inside.)
+            public double Value
+            {
+                get => ((SheenOffset.ShiftOf(_device) % 1130) + 1130) % 1130;
+                set => Settings.Instance.GlassTextureShift = new Dictionary<string, double>(Settings.Instance.GlassTextureShift) { [_device] = value };
+            }
+        }
+
+        private void LoadGlassShifts()
+        {
+            string format = TryFindResource("glass_texture_position") as string ?? "Texture position, display {0}:";
+            GlassShiftList.ItemsSource = Screen.AllScreens
+                .Select(s => (s.DeviceName, Number: new string(s.DeviceName.Where(char.IsDigit).ToArray())))
+                .OrderBy(s => s.Number.Length).ThenBy(s => s.Number)
+                .Select(s => new GlassShift(s.DeviceName, string.Format(format, s.Number)))
+                .ToList();
         }
 
         public static PropertiesWindow Open(NotificationArea notificationArea, DictionaryManager dictionaryManager, AppBarScreen screen, double dpiScale, double barSize)

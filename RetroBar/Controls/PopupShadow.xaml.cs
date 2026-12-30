@@ -146,16 +146,30 @@ namespace RetroBar.Controls
             Loaded += (s, e) =>
             {
                 PopupBlur.Update(this, Room);
-                // Every frame while it is open: a popup that slides in moves its frame inside its window.
-                CompositionTarget.Rendering -= OnRendering;
-                CompositionTarget.Rendering += OnRendering;
+                WatchFrames(IsVisible);
             };
             Unloaded += (s, e) =>
             {
-                CompositionTarget.Rendering -= OnRendering;
+                WatchFrames(false);
                 PopupBlur.Remove(this);
             };
+            // A closed popup's content is loaded all the same: watched then, each of them kept WPF drawing 60 frames a second for nothing.
+            IsVisibleChanged += (s, e) =>
+            {
+                WatchFrames(IsVisible && IsLoaded);
+                PopupBlur.Update(this, Room);
+            };
             PresentationSource.AddSourceChangedHandler(this, (s, e) => PopupBlur.Update(this, Room));
+        }
+
+        // Every frame while it is shown: a popup that slides in moves its frame inside its window.
+        private void WatchFrames(bool watch)
+        {
+            CompositionTarget.Rendering -= OnRendering;
+            if (watch)
+            {
+                CompositionTarget.Rendering += OnRendering;
+            }
         }
 
         private Rect _frameSeen;

@@ -135,9 +135,12 @@
         </Grid.RowDefinitions>
         <TabControl Grid.Row="0">
             <TabItem Header="{DynamicResource taskbar_tab}">
+                <!-- It scrolls where the screen is not high enough for it (see the constructor); the other tabs are as high as it is. -->
+                <ScrollViewer x:Name="FirstTabContent"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Orientation="Vertical"
-                            Margin="10"
-                            x:Name="FirstTabContent">
+                            Margin="10">
                     <GroupBox x:Name="gbRetroBar">
                         <StackPanel Orientation="Vertical">
                             <CheckBox x:Name="cbAutoStart"
@@ -373,6 +376,33 @@
                                         Margin="0,4,6,3"
                                         Value="{Binding Source={x:Static Settings:Settings.Instance}, Path=TaskbarGlassTexture, UpdateSourceTrigger=PropertyChanged}" />
                             </DockPanel>
+                            <!-- Where the glass's streaks lie, one slider for each display (see LoadGlassShifts). -->
+                            <ItemsControl x:Name="GlassShiftList"
+                                          IsTabStop="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right"
+                                                       Width="36"
+                                                       TextAlignment="Right"
+                                                       VerticalAlignment="Center"
+                                                       Text="{Binding ElementName=sldGlassShift, Path=Value, StringFormat={}{0:F0}}" />
+                                            <Label VerticalAlignment="Center"
+                                                   Content="{Binding Label}" />
+                                            <Slider x:Name="sldGlassShift"
+                                                    Orientation="Horizontal"
+                                                    Minimum="0"
+                                                    Maximum="1130"
+                                                    TickFrequency="10"
+                                                    IsSnapToTickEnabled="True"
+                                                    SmallChange="10"
+                                                    LargeChange="100"
+                                                    Margin="0,4,6,3"
+                                                    Value="{Binding Value, Mode=TwoWay}" />
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Right"
                                            Width="36"
@@ -452,6 +482,7 @@
                         </StackPanel>
                     </GroupBox>
                 </StackPanel>
+                </ScrollViewer>
             </TabItem>
             <TabItem Header="{DynamicResource notification_area}">
                 <!-- As high as the first tab, whatever is in it: this tab has more in it than the first has room for (the widgets' settings), so it scrolls. -->
@@ -542,6 +573,21 @@
                                       IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=ShowMediaPlayerAlbumArt, UpdateSourceTrigger=PropertyChanged}"
                                       IsEnabled="{Binding Source={x:Static Settings:Settings.Instance}, Path=ShowMediaPlayer, UpdateSourceTrigger=PropertyChanged}">
                                 <Label Content="{DynamicResource show_media_player_album_art}" />
+                            </CheckBox>
+                            <CheckBox x:Name="cbMediaArtFade"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=MediaArtFade, UpdateSourceTrigger=PropertyChanged}"
+                                      IsEnabled="{Binding Source={x:Static Settings:Settings.Instance}, Path=ShowMediaPlayerAlbumArt, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource media_art_fade}" />
+                            </CheckBox>
+                            <CheckBox x:Name="cbMediaGlassPane"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=MediaGlassPane, UpdateSourceTrigger=PropertyChanged}"
+                                      IsEnabled="{Binding Source={x:Static Settings:Settings.Instance}, Path=ShowMediaPlayer, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource media_glass_pane}" />
+                            </CheckBox>
+                            <CheckBox x:Name="cbMediaGlassTint"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=MediaGlassTint, UpdateSourceTrigger=PropertyChanged}"
+                                      IsEnabled="{Binding Source={x:Static Settings:Settings.Instance}, Path=ShowMediaPlayerAlbumArt, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource media_glass_tint}" />
                             </CheckBox>
                             <DockPanel IsEnabled="{Binding Source={x:Static Settings:Settings.Instance}, Path=ShowMediaPlayer, UpdateSourceTrigger=PropertyChanged}">
                                 <Label VerticalAlignment="Center"
@@ -677,6 +723,11 @@
                             <CheckBox x:Name="cbShowDisk"
                                       IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=ShowDisk, UpdateSourceTrigger=PropertyChanged}">
                                 <Label Content="{DynamicResource show_disk}" />
+                            </CheckBox>
+                            <CheckBox x:Name="cbWidgetTwoRows"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=WidgetTwoRows, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource widget_two_rows}"
+                                       ToolTip="{DynamicResource widget_two_rows_tip}" />
                             </CheckBox>
                             <CheckBox x:Name="cbWidgetGraphs"
                                       IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=WidgetGraphs, UpdateSourceTrigger=PropertyChanged}">

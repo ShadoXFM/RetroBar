@@ -560,6 +560,7 @@
                         <!-- The sheen of Aero glass over the whole bar (behind what is on it): soft diagonal streaks of light, as on the glass of
                              Windows 7. -->
                         <Rectangle x:Name="BarSheen"
+                                   utilities:SheenOffset.Tag="BarGlassTexture"
                                    IsHitTestVisible="False"
                                    Opacity="{Binding Source={x:Static utilities:Settings.Instance}, Path=TaskbarGlassTexture}"
                                    Fill="{StaticResource TaskbarSheenBrush}" />
@@ -1115,6 +1116,98 @@
         </Setter>
     </Style>
 
+    <!-- The media popup's time slider: the trackbar of the visual style in use, drawn by Windows (utilities:ThemePart: TRACKBAR, part 1 the
+         groove, part 3 the thumb in its states normal, hot, pressed, focused, disabled). What has been played stays the cover's colour, inside
+         the groove. Without a visual style it is the dark look above, flat. -->
+    <Style TargetType="Thumb"
+           x:Key="MediaTimeSliderThumbStyle">
+        <Setter Property="OverridesDefaultStyle"
+                Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Thumb">
+                    <utilities:ThemePart x:Name="Face"
+                                         Width="9"
+                                         Height="16"
+                                         ClassName="TRACKBAR"
+                                         Part="3"
+                                         State="1"
+                                         Fallback="#5A5A5A" />
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver"
+                                 Value="True">
+                            <Setter TargetName="Face"
+                                    Property="State"
+                                    Value="2" />
+                        </Trigger>
+                        <Trigger Property="IsDragging"
+                                 Value="True">
+                            <Setter TargetName="Face"
+                                    Property="State"
+                                    Value="3" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled"
+                                 Value="False">
+                            <Setter TargetName="Face"
+                                    Property="State"
+                                    Value="5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="RepeatButton"
+           x:Key="MediaTimeSliderProgressButtonStyle"
+           BasedOn="{StaticResource MediaSeekSliderProgressButtonStyle}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RepeatButton">
+                    <Border Background="Transparent">
+                        <Border VerticalAlignment="Center"
+                                Height="4">
+                            <Border Margin="1,1,0,1"
+                                    Background="{DynamicResource MediaSeekProgress}" />
+                        </Border>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="Slider"
+           x:Key="MediaTimeSliderStyle"
+           BasedOn="{StaticResource MediaSeekSliderStyle}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Slider">
+                    <Grid UseLayoutRounding="True">
+                        <utilities:ThemePart VerticalAlignment="Center"
+                                             Height="4"
+                                             ClassName="TRACKBAR"
+                                             Part="1"
+                                             State="1"
+                                             Fallback="#B0000000" />
+                        <Track x:Name="PART_Track">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Style="{StaticResource MediaTimeSliderProgressButtonStyle}"
+                                              Command="Slider.DecreaseLarge" />
+                            </Track.DecreaseRepeatButton>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Style="{StaticResource MediaSeekSliderRepeatButtonStyle}"
+                                              Command="Slider.IncreaseLarge" />
+                            </Track.IncreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb Style="{StaticResource MediaTimeSliderThumbStyle}" />
+                            </Track.Thumb>
+                        </Track>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- The close button on a thumbnail preview, with Windows 7's own pictures (aero.msstyles, TaskbandExtendedUI): the button's background
          (13 x 13, eight states one over the other: normal, under the pointer, pressed...) sliced by utilities:NineSlice with the margins the style
          gives it, and the X in the size for the monitor's scale. TaskButton.Preview.cs sizes the button and picks the X's picture
@@ -1265,7 +1358,11 @@
                             RenderOptions.EdgeMode="Unspecified"
                             Name="ButtonBorder">
                         <Grid>
+                            <!-- A pixel larger than the button on every side (0.8 DIP is a pixel at 125%, and rounds to one at 100%), unless the
+                                 monitor's "MediaHoverGlass" margin says otherwise. -->
                             <utilities:NineSlice x:Name="HoverGlass"
+                                                utilities:MonitorOffset.Tag="MediaHoverGlass"
+                                                Margin="-0.8"
                                                 Source="{StaticResource Win7TaskButtonImage}"
                                                 Margins="3,3,3,3"
                                                 StateCount="10"
@@ -1336,7 +1433,10 @@
                                 Margin="1"
                                 IsHitTestVisible="False"
                                 Background="{DynamicResource PopupSheenBrush}" />
-                        <Border Padding="3,4">
+                        <!-- (Not aliased, as every Border is by default (App.xaml): that is passed on to all it holds, and the buttons' glyphs
+                             were drawn with hard steps.) -->
+                        <Border Padding="3,4"
+                                RenderOptions.EdgeMode="Unspecified">
                             <ContentPresenter />
                         </Border>
                     </Grid>

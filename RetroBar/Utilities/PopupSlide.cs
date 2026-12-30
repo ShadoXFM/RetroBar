@@ -495,14 +495,12 @@ namespace RetroBar.Utilities
         // had finished a frame (see StartWindowAnimation). So the cut is where the window is, with no lead.
         // What is left of that, when a frame still has one call and not the other, is made the harmless one: going up (coming in) the window is
         // moved first and cut after, so a frame that has only the move shows the popup cut a little short above the bar; going down (away) it
-        // is cut first and moved after, so a frame that has only the cut shows it short too. The other way round each was the popup over the
-        // bar for a frame (measured: the cut first going up, and the move first going down, were the only ones with a popup over the bar).
+        // is cut first and moved after, so a frame that has only the cut shows it short too. The other way round each is the popup over the
+        // bar for a frame, which shows through a bar that lets what is behind it through. (Move first in both directions was tried: on such a
+        // bar every slide away still had a frame or two of the popup on it.)
         private void ApplyWindowD(double d)
         {
-            // Measured on the real popup (a solid colour over its frame, the screen recorded): the move first and the cut after was right in every
-            // frame (open: 274 of 274), and the cut first and the move after had the popup cut short by a frame of travel in the frames going
-            // down - the redraw the cut asks for was drawn at the place the window had before the move, for a frame. So always this order.
-            const bool goingUp = true;
+            bool goingUp = d <= _winD;
             _winD = d;
             if (_winSideways)
             {
@@ -696,11 +694,13 @@ namespace RetroBar.Utilities
                 }
 
                 ApplyWindowD(to);
+                ResumeDrawing();
                 List<Follow> followers = _followers.ToList();
                 _followers.Clear();
                 foreach (Follow follower in followers)
                 {
                     follower.Slide.ApplyWindowD(follower.To);
+                    follower.Slide.ResumeDrawing();
                     follower.Done();
                 }
 
@@ -712,6 +712,13 @@ namespace RetroBar.Utilities
                 if (run.Cancelled || id != _winAnimId || !_winActive)
                 {
                     return;
+                }
+
+                // (From the first step on, when what is in the window has been drawn.)
+                HoldDrawing();
+                foreach (Follow follower in _followers)
+                {
+                    follower.Slide.HoldDrawing();
                 }
 
                 double t = length > 0 ? clock.Elapsed.TotalMilliseconds / length : 1;
@@ -989,6 +996,7 @@ namespace RetroBar.Utilities
                 foreach (Follow orphan in orphans)
                 {
                     orphan.Slide.ApplyWindowD(orphan.To);
+                    orphan.Slide.ResumeDrawing();
                     orphan.Done();
                 }
             }
@@ -1007,6 +1015,27 @@ namespace RetroBar.Utilities
             }
 
             ++_winAnimId;
+            ResumeDrawing();
+        }
+
+        // While the window is moved WPF does not draw it (see DrawingHold): each step waited for its drawing thread otherwise, and
+        // steps were late or left out. Not while it is grown: what is in it has just changed, and has to be drawn.
+        private DrawingHold _drawingHold;
+
+        private void HoldDrawing()
+        {
+            if (_drawingHold == null && !IsGrowing && IsWindow(_winHandle))
+            {
+                _drawingHold = new DrawingHold(_winHandle, () => _winSideways
+                    ? (_winLeft + (int)Math.Round(_winD), _winTop)
+                    : (_winLeft, _winTop + (int)Math.Round(_winD)));
+            }
+        }
+
+        private void ResumeDrawing()
+        {
+            _drawingHold?.Dispose();
+            _drawingHold = null;
         }
 
         private void FinishWindowShow()

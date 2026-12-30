@@ -61,7 +61,8 @@ namespace RetroBar
             {
                 Dispatcher.BeginInvoke(new System.Action(ApplyTaskbarStyle));
             }
-            else if (e.PropertyName == nameof(Settings.WidgetDetails) || e.PropertyName == nameof(Settings.WidgetGraphs))
+            else if (e.PropertyName == nameof(Settings.WidgetDetails) || e.PropertyName == nameof(Settings.WidgetGraphs) ||
+                     e.PropertyName == nameof(Settings.WidgetTwoRows))
             {
                 Dispatcher.BeginInvoke(new System.Action(UpdateTrayContentFlags));
             }

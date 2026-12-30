@@ -1,0 +1,45 @@
+<UserControl x:Class="RetroBar.Controls.UsageBlock"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:RetroBar.Controls"
+             xmlns:utilities="clr-namespace:RetroBar.Utilities"
+             IsTabStop="False"
+             Focusable="False">
+    <!-- A second graph under a widget popup's own (the graphics card's under the processor's, the graphics memory's under the memory's):
+         the menus' separator, then the same parts in the same places. -->
+    <StackPanel>
+        <utilities:MenuSeparatorLine Margin="0,7,0,7" />
+        <DockPanel Margin="2,0,2,0">
+            <controls:BrandLogo x:Name="Logo" DockPanel.Dock="Left" VerticalAlignment="Center" />
+            <TextBlock x:Name="Header"
+                       Style="{DynamicResource GlobalFonts}"
+                       Foreground="{DynamicResource ButtonForeground}"
+                       FontFamily="{DynamicResource WidgetBoldFontFamily}"
+                       FontSize="12"
+                       FontWeight="{DynamicResource WidgetFontWeight}"
+                       TextTrimming="CharacterEllipsis"
+                       Margin="0" />
+        </DockPanel>
+        <controls:UsageGraph x:Name="Graph" Height="108" Margin="0,9,0,0" />
+        <Grid Margin="2,6,2,0">
+            <TextBlock x:Name="Min"
+                       HorizontalAlignment="Left"
+                       Style="{DynamicResource GlobalFonts}"
+                       Foreground="{DynamicResource ButtonForeground}"
+                       FontFamily="{DynamicResource WidgetLabelFontFamily}"
+                       FontWeight="Normal" />
+            <TextBlock x:Name="Average"
+                       HorizontalAlignment="Center"
+                       Style="{DynamicResource GlobalFonts}"
+                       Foreground="{DynamicResource ButtonForeground}"
+                       FontFamily="{DynamicResource WidgetLabelFontFamily}"
+                       FontWeight="Normal" />
+            <TextBlock x:Name="Max"
+                       HorizontalAlignment="Right"
+                       Style="{DynamicResource GlobalFonts}"
+                       Foreground="{DynamicResource ButtonForeground}"
+                       FontFamily="{DynamicResource WidgetLabelFontFamily}"
+                       FontWeight="Normal" />
+        </Grid>
+    </StackPanel>
+</UserControl>

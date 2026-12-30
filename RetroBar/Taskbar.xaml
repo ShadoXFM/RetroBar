@@ -37,6 +37,37 @@
             <MenuItem x:Shared="false" x:Key="LockTaskbarMenuItem" Header="{DynamicResource lock_taskbar_menu}" IsCheckable="True" IsChecked="{Binding Source={x:Static utilities:Settings.Instance}, Path=LockTaskbar, UpdateSourceTrigger=PropertyChanged}" />
             <MenuItem x:Shared="false" x:Key="PropertiesMenuItem" Header="{DynamicResource tray_properties}" Click="PropertiesMenuItem_OnClick" />
             <MenuItem x:Shared="false" x:Key="ExitMenuItem" Header="{DynamicResource restart_retrobar}" Click="RestartMenuItem_Click" Visibility="{Binding Source={x:Static utilities:Settings.Instance}, Path=ShowExitMenuItem, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource boolToVisibilityConverter}}" />
+            <!-- The short etched line between two of the PC's readings in the two-row look (its Tag is set then, see Taskbar.Stats.cs), as the one
+                 after the weather but lower. It lies in the gap that is there: its margins take back its own width. -->
+            <Style x:Key="statsSeparatorStyle" TargetType="Control">
+                <Setter Property="Width" Value="2" />
+                <Setter Property="Height" Value="16" />
+                <Setter Property="Margin" Value="3,0,-5,0" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="IsHitTestVisible" Value="False" />
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="IsTabStop" Value="False" />
+                <Setter Property="SnapsToDevicePixels" Value="True" />
+                <Setter Property="UseLayoutRounding" Value="True" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Control">
+                            <StackPanel Orientation="Horizontal">
+                                <StackPanel.OpacityMask>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#00000000" Offset="0" />
+                                        <GradientStop Color="#FF000000" Offset="0.3" />
+                                        <GradientStop Color="#FF000000" Offset="0.7" />
+                                        <GradientStop Color="#00000000" Offset="1" />
+                                    </LinearGradientBrush>
+                                </StackPanel.OpacityMask>
+                                <Rectangle Width="1" Fill="#90000000" />
+                                <Rectangle Width="1" Fill="#55FFFFFF" />
+                            </StackPanel>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </ResourceDictionary>
     </Window.Resources>
     <TextOptions.TextFormattingMode>
@@ -64,6 +95,9 @@
              ever being clipped by an ancestor it's still logically positioned within -
              see MediaPlayer.xaml.cs and Utilities/UIElementAdorner.cs. -->
         <AdornerDecorator>
+        <Grid>
+        <!-- Behind everything on the bar, so it is under the media part's text and buttons. -->
+        <controls:MediaGlassPane Player="{Binding ElementName=MediaPlayerControl}" />
         <DockPanel x:Name="TaskbarDock">
             <Button Visibility="Collapsed" x:Name="FocusDummyButton" />
             <controls:StartButton x:Name="StartButton"
@@ -167,18 +201,93 @@
                                 utilities:MonitorOffset.Tag="{Binding Path=(utilities:TrayBoxState.MediaPlaying), RelativeSource={RelativeSource Self}, Converter={StaticResource mediaPlayingToMonitorTagConverter}, ConverterParameter=WeatherGroup}">
                         <controls:WeatherDisplay x:Name="WeatherDisplayControl" VerticalAlignment="Center"
                                                  utilities:TaskbarReflection.Enabled="True" utilities:TaskbarReflection.TextColor="True" />
+                        <!-- A short etched line between the weather and the PC's readings, fading at its ends; none without both. Its margins take back
+                             its own width: it lies in the gap that was there, and moves nothing. -->
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Height="22" Margin="1,0,-3,0" IsHitTestVisible="False"
+                                    utilities:MonitorOffset.Tag="WeatherStatsSeparator"
+                                    SnapsToDevicePixels="True" UseLayoutRounding="True">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsVisible, ElementName=WeatherDisplayControl}" Value="False">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding IsVisible, ElementName=CpuTempDisplayControl}" Value="False" />
+                                                <Condition Binding="{Binding IsVisible, ElementName=GpuDisplayControl}" Value="False" />
+                                                <Condition Binding="{Binding IsVisible, ElementName=RamDisplayControl}" Value="False" />
+                                                <Condition Binding="{Binding IsVisible, ElementName=NetworkDisplayControl}" Value="False" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <StackPanel.OpacityMask>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#00000000" Offset="0" />
+                                    <GradientStop Color="#FF000000" Offset="0.3" />
+                                    <GradientStop Color="#FF000000" Offset="0.7" />
+                                    <GradientStop Color="#00000000" Offset="1" />
+                                </LinearGradientBrush>
+                            </StackPanel.OpacityMask>
+                            <Rectangle Width="1" Fill="#90000000" />
+                            <Rectangle Width="1" Fill="#55FFFFFF" />
+                        </StackPanel>
                         <!-- With the weather hidden these two have their own tags (CpuTempGroupNoWeather, RamGroupNoWeather): an X there moves them left,
                              to where the weather's icon began, without moving the tray icons after them. -->
+                        <!-- The processor and the graphics card: beside each other, or one over the other in the two-row look (Taskbar.Stats.cs). -->
+                        <StackPanel x:Name="ProcessorStats" Orientation="Horizontal" VerticalAlignment="Center">
                         <controls:CpuTempDisplay x:Name="CpuTempDisplayControl" VerticalAlignment="Center"
                                                  utilities:TaskbarReflection.Enabled="True" utilities:TaskbarReflection.TextColor="True"
                                                  utilities:MonitorOffset.Tag="{Binding Path=IsWeatherShown, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType=Window}, Converter={StaticResource weatherShownToMonitorTagConverter}, ConverterParameter=CpuTempGroup}" />
                         <controls:LoadDisplay x:Name="GpuDisplayControl" Kind="Gpu" VerticalAlignment="Center"
                                               utilities:TaskbarReflection.Enabled="True" utilities:TaskbarReflection.TextColor="True" />
+                        </StackPanel>
+                        <Control x:Name="StatsSeparatorMemory" utilities:MonitorOffset.Tag="PcStatsSeparator">
+                            <Control.Style>
+                                <Style TargetType="Control" BasedOn="{StaticResource statsSeparatorStyle}">
+                                    <Style.Triggers>
+                                        <Trigger Property="Tag" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </Trigger>
+                                        <DataTrigger Binding="{Binding IsVisible, ElementName=RamDisplayControl}" Value="False">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding ActualWidth, ElementName=ProcessorStats}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Control.Style>
+                        </Control>
                         <controls:RamDisplay x:Name="RamDisplayControl" VerticalAlignment="Center"
                                              utilities:TaskbarReflection.Enabled="True" utilities:TaskbarReflection.TextColor="True"
                                              utilities:MonitorOffset.Tag="{Binding Path=IsWeatherShown, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType=Window}, Converter={StaticResource weatherShownToMonitorTagConverter}, ConverterParameter=RamGroup}" />
                         <controls:LoadDisplay x:Name="DiskDisplayControl" Kind="Disk" VerticalAlignment="Center"
                                               utilities:TaskbarReflection.Enabled="True" utilities:TaskbarReflection.TextColor="True" />
+                        <Control x:Name="StatsSeparatorNetwork" utilities:MonitorOffset.Tag="PcStatsSeparator">
+                            <Control.Style>
+                                <Style TargetType="Control" BasedOn="{StaticResource statsSeparatorStyle}">
+                                    <Style.Triggers>
+                                        <Trigger Property="Tag" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </Trigger>
+                                        <DataTrigger Binding="{Binding IsVisible, ElementName=NetworkDisplayControl}" Value="False">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding ActualWidth, ElementName=ProcessorStats}" Value="0" />
+                                                <Condition Binding="{Binding IsVisible, ElementName=RamDisplayControl}" Value="False" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Control.Style>
+                        </Control>
                         <controls:NetworkDisplay x:Name="NetworkDisplayControl" VerticalAlignment="Center"
                                              utilities:TaskbarReflection.Enabled="True" utilities:TaskbarReflection.TextColor="True"
                                              utilities:MonitorOffset.Tag="{Binding Path=IsWeatherShown, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType=Window}, Converter={StaticResource weatherShownToMonitorTagConverter}, ConverterParameter=NetworkGroup}" />
@@ -238,6 +347,7 @@
                                Host="{Binding RelativeSource={RelativeSource Mode=FindAncestor, AncestorType=Window}}"
                                Tasks="{Binding Tasks}"></controls:TaskList>
         </DockPanel>
+        </Grid>
         </AdornerDecorator>
     </ContentControl>
     <appbar:AppBarWindow.ContextMenu>

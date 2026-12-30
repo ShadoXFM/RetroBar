@@ -208,10 +208,11 @@ namespace RetroBar.Controls
             }
         }
 
-        // The popup's buttons' glyphs, drawn as whole device pixels (see PixelShape) at the height of the taskbar's own, and the
-        // pause glyph with the taskbar's own bars (2.4 DIP wide, 1.6 apart). All three buttons are as wide as the widest glyph
-        // plus a pixel, and the glyphs are set in them so that the gap between one glyph and the next is the same pixel count
-        // either side of the pause: the arrows keep to the outside of their boxes, one to each side, the pause is centered.
+        // The popup's buttons' glyphs, laid out in whole device pixels at the height of the taskbar's own, and drawn as the taskbar's are
+        // (SmoothPath: soft slants, straight edges on whole pixels), with the pause glyph with the taskbar's own bars (2.4 DIP wide,
+        // 1.6 apart). All three buttons are as wide as the widest glyph plus a pixel, and the glyphs are set in them so that the gap
+        // between one glyph and the next is the same pixel count either side of the pause: the arrows keep to the outside of their
+        // boxes, one to each side, the pause is centered.
         private DpiScale GetSeekDpi() => VisualTreeHelper.GetDpi(SeekPopupRoot.IsLoaded ? SeekPopupRoot : this);
 
         private void ApplySeekGlyphs()
@@ -221,37 +222,37 @@ namespace RetroBar.Controls
             int height = boxHeight % 2 == 1 ? boxHeight : boxHeight + 1;
             bool playing = _sessionManager?.PlaybackState == MediaPlaybackState.Playing;
 
-            string[] rewind = PixelShape.DoubleTriangle(height, false);
-            string[] forward = PixelShape.DoubleTriangle(height, true);
-            string[] middle = playing
-                ? PixelShape.Pause(height, Math.Max(2, (int)Math.Round(2.4 * dpi.DpiScaleX)), Math.Max(2, (int)Math.Round(1.6 * dpi.DpiScaleX)))
-                : PixelShape.Play(height);
-            int boxWidth = Math.Max(rewind[0].Length, middle[0].Length) + 1;
+            GlyphOutline rewind = GlyphOutline.DoubleTriangle(height, false);
+            GlyphOutline forward = GlyphOutline.DoubleTriangle(height, true);
+            GlyphOutline middle = playing
+                ? GlyphOutline.Pause(height, Math.Max(2, (int)Math.Round(2.4 * dpi.DpiScaleX)), Math.Max(2, (int)Math.Round(1.6 * dpi.DpiScaleX)))
+                : GlyphOutline.Play(height);
+            int boxWidth = Math.Max(rewind.Width, middle.Width) + 1;
 
-            void Apply(System.Windows.Shapes.Path path, string[] rows, int offsetX)
+            void Apply(SmoothPath path, GlyphOutline glyph, int offsetX)
             {
                 path.Stretch = Stretch.None;
                 path.Width = boxWidth / dpi.DpiScaleX;
                 path.Height = boxHeight / dpi.DpiScaleY;
-                path.Data = PixelShape.FromRows(rows, offsetX, Math.Max(0, (boxHeight - rows.Length) / 2), dpi);
+                path.Data = glyph.ToGeometry(offsetX, Math.Max(0, (boxHeight - height) / 2), dpi);
             }
 
             // The skip glyphs are narrower than the rewind and fast-forward ones, with the bar (as wide as the pause's bars) on the outer
             // side. They face the next glyph with the point of their triangle, which reads as a wider gap than a bar or a base does,
             // so each leaves a pixel less to it.
             int bar = Math.Max(2, (int)Math.Round(1.6 * dpi.DpiScaleX));
-            string[] previous = PixelShape.Skip(height, bar, false);
-            string[] next = PixelShape.Skip(height, bar, true);
+            GlyphOutline previous = GlyphOutline.Skip(height, bar, false);
+            GlyphOutline next = GlyphOutline.Skip(height, bar, true);
 
             // At 125% each is another pixel out, away from its neighbor.
             int skipOut = dpi.DpiScaleX < 1.125 ? 0 : 1;
-            Apply(SeekPreviousGlyph, previous, Math.Max(0, boxWidth - previous[0].Length - 1 - skipOut));
-            Apply(SeekNextGlyph, next, Math.Min(1 + skipOut, boxWidth - next[0].Length));
+            Apply(SeekPreviousGlyph, previous, Math.Max(0, boxWidth - previous.Width - 1 - skipOut));
+            Apply(SeekNextGlyph, next, Math.Min(1 + skipOut, boxWidth - next.Width));
             Apply(SeekBackGlyph, rewind, 0);
             // The pause glyph (narrower than the play one) is a pixel nearer to the previous glyph than the centered one is, as on the taskbar,
             // where the gaps to either side of it are the same.
-            Apply(SeekPlayPauseGlyph, middle, Math.Max(0, (boxWidth - middle[0].Length) / 2 - (playing ? 1 : 0)));
-            Apply(SeekForwardGlyph, forward, boxWidth - forward[0].Length);
+            Apply(SeekPlayPauseGlyph, middle, Math.Max(0, (boxWidth - middle.Width) / 2 - (playing ? 1 : 0)));
+            Apply(SeekForwardGlyph, forward, boxWidth - forward.Width);
 
             // The buttons' margins are whole pixels too (a DIP at 125% is a pixel and a quarter, which rounded differently from
             // one button to the next and left the gaps between the glyphs uneven).

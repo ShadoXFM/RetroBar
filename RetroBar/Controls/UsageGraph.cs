@@ -46,8 +46,6 @@ namespace RetroBar.Controls
             InvalidateVisual();
         }
 
-        private static double InUnit(double percent) => percent;
-
         // "8:03", or "08:03" where the clock has the hours in two digits.
         private static string TimeText(DateTime local)
         {
@@ -109,11 +107,12 @@ namespace RetroBar.Controls
 
             // The range of the side: the readings with a little room, from a line to a line, so that the highest line is at the very top of
             // the graph (and the lowest at its bottom), with at least two spaces between lines.
-            double min = _samples.Min(s => InUnit(s.Value));
-            double max = _samples.Max(s => InUnit(s.Value));
+            double min = _samples.Min(s => s.Value);
+            double max = _samples.Max(s => s.Value);
             double step = (max - min + 2) <= 20 ? 5 : (max - min + 2) <= 40 ? 10 : 20;
             double low = Math.Max(0, Math.Floor((min - 1) / step) * step);
             double high = Math.Min(100, Math.Ceiling((max + 1) / step) * step);
+
             if (high - low < 2 * step)
             {
                 high = low + 2 * step;
@@ -171,10 +170,10 @@ namespace RetroBar.Controls
             var line = new StreamGeometry();
             using (StreamGeometryContext context = line.Open())
             {
-                context.BeginFigure(new Point(Math.Max(plotLeft, X(_samples[0].Utc)), Y(InUnit(_samples[0].Value))), false, false);
+                context.BeginFigure(new Point(Math.Max(plotLeft, X(_samples[0].Utc)), Y(_samples[0].Value)), false, false);
                 foreach (UsageHistory.Sample sample in _samples.Skip(1))
                 {
-                    context.LineTo(new Point(Math.Max(plotLeft, X(sample.Utc)), Y(InUnit(sample.Value))), true, false);
+                    context.LineTo(new Point(Math.Max(plotLeft, X(sample.Utc)), Y(sample.Value)), true, false);
                 }
             }
 
@@ -187,7 +186,7 @@ namespace RetroBar.Controls
                 context.BeginFigure(new Point(Math.Max(plotLeft, X(_samples[0].Utc)), bottom), true, true);
                 foreach (UsageHistory.Sample sample in _samples)
                 {
-                    context.LineTo(new Point(Math.Max(plotLeft, X(sample.Utc)), Y(InUnit(sample.Value))), false, false);
+                    context.LineTo(new Point(Math.Max(plotLeft, X(sample.Utc)), Y(sample.Value)), false, false);
                 }
 
                 context.LineTo(new Point(X(_samples[^1].Utc), bottom), false, false);

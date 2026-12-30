@@ -581,7 +581,9 @@ namespace RetroBar.Utilities
             // half-written file isn't read as empty or invalid.
             System.Threading.Thread.Sleep(150);
             _monitors = Load();
-            Changed?.Invoke(null, EventArgs.Empty);
+
+            // (This is the file watcher's thread: what listens draws the bar again, on the bar's own.)
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(new Action(() => Changed?.Invoke(null, EventArgs.Empty)));
         }
     }
 }

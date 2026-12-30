@@ -51,6 +51,68 @@ namespace RetroBar.Controls
             }
         }
 
+        // The two-row look on the bar (Taskbar.Stats.cs): what goes out over what comes in, in bytes a second.
+        private bool _compact;
+        private StackPanel _speedPanel;
+        public bool Compact
+        {
+            get => _compact;
+            set
+            {
+                _compact = value;
+                _speedPanel ??= (StackPanel)SpeedText.Parent;
+                BarIcon.Visibility = _speedPanel.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+                Stats.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+                if (!value)
+                {
+                    StatRows.StopReflecting(this);
+                }
+
+                if (_timer != null)
+                {
+                    ShowStats();
+                }
+            }
+        }
+
+        private void ShowStats()
+        {
+            if (!_compact || _reading == null)
+            {
+                return;
+            }
+
+            var columns = new[]
+            {
+                new StatRows.Column("↓"),
+                new StatRows.Column($"{88.8:0.0}", Right: true, Gap: 3),
+                new StatRows.Column(" MB/s"),
+            };
+
+            // Three figures at most: "8.37 KB/s", "22.4 KB/s", "512 KB/s", "11.2 MB/s".
+            static StatRows.Cell[] Row(string arrow, StatTone tone, double bitsPerSecond)
+            {
+                double value = bitsPerSecond / 8 / 1024;
+                string unit = " KB/s";
+                if (value >= 999.5)
+                {
+                    value /= 1024;
+                    unit = " MB/s";
+                }
+
+                string number = value >= 99.95 ? $"{value:0}" : value >= 9.995 ? $"{value:0.0}" : $"{value:0.00}";
+                return new StatRows.Cell[]
+                {
+                    new StatRows.TextCell((arrow, tone)),
+                    new StatRows.TextCell((number, tone)),
+                    new StatRows.TextCell((unit, StatTone.Dim)),
+                };
+            }
+
+            Stats.Show(columns, Row("↑", StatTone.Up, _reading.UpBitsPerSecond), Row("↓", StatTone.Down, _reading.DownBitsPerSecond));
+            Stats.Reflect(this);
+        }
+
         private void UpdateGraphLine()
         {
             if (_details)
@@ -274,6 +336,7 @@ namespace RetroBar.Controls
             SpeedUnit.Text = Utilities.NetworkText.MegaUnit;
             BarIcon.Level = NetworkTextBars(_reading);
             Visibility = Visibility.Visible;
+            ShowStats();
             UpdateGraphLine();
             if (GraphPopup.IsOpen)
             {

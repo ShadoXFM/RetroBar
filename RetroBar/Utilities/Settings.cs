@@ -119,6 +119,28 @@ namespace RetroBar.Utilities
             set => Set(ref _showMediaPlayerAlbumArt, value);
         }
 
+        private bool _mediaArtFade = true;
+        public bool MediaArtFade
+        {
+            get => _mediaArtFade;
+            set => Set(ref _mediaArtFade, value);
+        }
+
+        private bool _mediaGlassPane = false;
+        public bool MediaGlassPane
+        {
+            get => _mediaGlassPane;
+            set => Set(ref _mediaGlassPane, value);
+        }
+
+        // The media part of the bar tinted with the colour of the album art (see MediaGlassPane).
+        private bool _mediaGlassTint = true;
+        public bool MediaGlassTint
+        {
+            get => _mediaGlassTint;
+            set => Set(ref _mediaGlassTint, value);
+        }
+
         private bool _showMediaPopupLyrics = true;
         public bool ShowMediaPopupLyrics
         {
@@ -211,6 +233,14 @@ namespace RetroBar.Utilities
         {
             get => _widgetGraphs;
             set => Set(ref _widgetGraphs, value);
+        }
+
+        // The Windows 11 style: the PC's readings in two rows with meters (see Taskbar.Stats.cs); off, the one-row widgets.
+        private bool _widgetTwoRows = true;
+        public bool WidgetTwoRows
+        {
+            get => _widgetTwoRows;
+            set => Set(ref _widgetTwoRows, value);
         }
 
         // The speed of the network connection, after the memory (see NetworkDisplay).
@@ -657,6 +687,15 @@ namespace RetroBar.Utilities
         {
             get => _taskbarGlassTexture;
             set => Set(ref _taskbarGlassTexture, Math.Clamp(value, 0.0, 1.0));
+        }
+
+        // How far the glass's streaks of light are moved along the bar on each display (by device name), set in Properties. A display with
+        // none has the X of "BarGlassTexture" in monitor-adjustments.json (see SheenOffset).
+        private Dictionary<string, double> _glassTextureShift = new();
+        public Dictionary<string, double> GlassTextureShift
+        {
+            get => _glassTextureShift;
+            set => Set(ref _glassTextureShift, value ?? new Dictionary<string, double>());
         }
 
         // A taskbar that is only see-through, with no glass (no blur, no glass picture): the dark tint under it is as strong as the opacity says.

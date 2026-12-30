@@ -58,6 +58,11 @@
     <s:String x:Key="show_cpu_temp">Show _CPU temperature</s:String>
     <s:String x:Key="widget_details">Windows 11 style: the _weather in words</s:String>
     <s:String x:Key="widget_details_tip">In the Windows 11 style, the weather in words after the temperature.</s:String>
+    <s:String x:Key="widget_two_rows">Windows 11 style: PC readings in _two rows</s:String>
+    <s:String x:Key="media_glass_pane">Glass pane behind the media player</s:String>
+    <s:String x:Key="media_glass_tint">Tint behind the media player with the album art's colour</s:String>
+    <s:String x:Key="media_art_fade">Soft, blurred edges on the album art</s:String>
+    <s:String x:Key="widget_two_rows_tip">In the Windows 11 style, the processor, graphics card, memory and network in two rows with load meters. Unchecked, one row as before.</s:String>
     <s:String x:Key="widget_graphs">Windows 11 style: _graphs next to the widgets</s:String>
     <s:String x:Key="widget_graphs_tip">In the Windows 11 style, a small graph at the right of the CPU temperature, of the memory in use and of the network speed.</s:String>
     <s:String x:Key="show_ram">Show the _memory in use</s:String>
@@ -104,6 +109,7 @@
     <s:String x:Key="transparent_taskbar_opacity">_Opacity:</s:String>
     <s:String x:Key="taskbar_glass">Taskbar glass</s:String>
     <s:String x:Key="taskbar_glass_texture">Glass _texture:</s:String>
+    <s:String x:Key="glass_texture_position">Texture position, display {0}:</s:String>
     <s:String x:Key="taskbar_reflections">Show _reflections over taskbar items</s:String>
     <s:String x:Key="show_program_name_on_tabs">Label tabs with the _program's name instead of the window's title</s:String>
     <s:String x:Key="group_task_windows">_Combine windows of the same app into one tab</s:String>

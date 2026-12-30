@@ -45,6 +45,15 @@
     </application>
   </compatibility>
 
+  <!-- Each monitor at its own scale, declared here so it holds from the first instruction. Left to the call in Program.Main, anything
+       that started WPF earlier made the process system aware: a bar on a screen of another scale was then drawn a little too narrow. -->
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2,PerMonitor</dpiAwareness>
+    </windowsSettings>
+  </application>
+
   <!-- Enable themes for Windows common controls and dialogs (Windows XP and later) -->
   <dependency>
     <dependentAssembly>

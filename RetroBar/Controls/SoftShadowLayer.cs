@@ -150,6 +150,13 @@ namespace RetroBar.Controls
             try
             {
                 Point at = Source.TransformToVisual(this).Transform(new Point(0, 0));
+                // The source's own render transform (the per-monitor nudge, see MonitorOffset) is in the picture the brush takes of it
+                // already: placing the shadows by it as well moved them twice as far as what they are of.
+                if (Source.RenderTransform?.Value is Matrix own)
+                {
+                    at.Offset(-own.OffsetX, -own.OffsetY);
+                }
+
                 return new Point(Math.Round(at.X, 2), Math.Round(at.Y, 2));
             }
             catch (InvalidOperationException)

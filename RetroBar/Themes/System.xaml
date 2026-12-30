@@ -1776,6 +1776,11 @@
         </Setter>
     </Style>
 
+    <!-- The media popup's time slider: the same, unless a theme gives it a look of its own. -->
+    <Style TargetType="Slider"
+           x:Key="MediaTimeSliderStyle"
+           BasedOn="{StaticResource MediaSeekSliderStyle}" />
+
     <!-- Host clips the track text; the text itself is laid out at its full
          natural width inside it so the marquee can slide it back and forth. -->
     <Style TargetType="Grid"

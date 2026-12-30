@@ -8,6 +8,13 @@ using System.Windows.Media;
 
 namespace RetroBar.Utilities
 {
+    /// <summary>Something whose parts each have a light of their own on the edge (see TaskbarReflection): where each part is, in the element's own
+    /// units, and its colour.</summary>
+    internal interface ILitParts
+    {
+        IReadOnlyList<(Rect Part, Color Color)> Lights { get; }
+    }
+
     /// <summary>
     /// The light of the things on the taskbar, on the taskbar's edge (as the glass of Windows 7 does): over each tab, pinned program, tray
     /// icon, widget and the Start button there is a faint reflection, in the colour of its icon (green over Spotify, yellow over a folder),
@@ -40,6 +47,18 @@ namespace RetroBar.Utilities
 
         public static bool GetTextColor(DependencyObject obj) => (bool)obj.GetValue(TextColorProperty);
         public static void SetTextColor(DependencyObject obj, bool value) => obj.SetValue(TextColorProperty, value);
+
+        /// <summary>The element's parts have lights of their own (<see cref="ILitParts"/>): it has none as a whole on a horizontal bar.</summary>
+        public static readonly DependencyProperty LitByPartsProperty = DependencyProperty.RegisterAttached(
+            "LitByParts", typeof(bool), typeof(TaskbarReflection), new PropertyMetadata(false, (d, e) => RaiseChanged()));
+
+        public static bool GetLitByParts(DependencyObject obj) => (bool)obj.GetValue(LitByPartsProperty);
+        public static void SetLitByParts(DependencyObject obj, bool value) => obj.SetValue(LitByPartsProperty, value);
+
+        /// <summary>Raised when the parts of an <see cref="ILitParts"/> have changed: only their lights are drawn again.</summary>
+        internal static event EventHandler PartsChanged;
+
+        internal static void RaisePartsChanged() => PartsChanged?.Invoke(null, EventArgs.Empty);
 
         private static Color? FindTextColor(DependencyObject parent)
         {
@@ -308,20 +327,37 @@ namespace RetroBar.Utilities
                 {
                     _bar.LayoutUpdated += Bar_OnLayoutUpdated;
                     Changed += OnChanged;
+                    PartsChanged += Parts_OnChanged;
                     Settings.Instance.PropertyChanged += Settings_OnChanged;
                     _poll = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
-                    _poll.Tick += (s, e) => Check();
+                    _poll.Tick += (s, e) => Poll();
                     _poll.Start();
                 }
                 else
                 {
                     _bar.LayoutUpdated -= Bar_OnLayoutUpdated;
                     Changed -= OnChanged;
+                    PartsChanged -= Parts_OnChanged;
                     Settings.Instance.PropertyChanged -= Settings_OnChanged;
                     _poll?.Stop();
                     _poll = null;
                     StopFast();
                 }
+            }
+
+            // What moves without telling of it (a tab carried by the pointer) does so with the pointer on the bar; otherwise one look in four
+            // is enough, as a change of layout or of the lights is told (LayoutUpdated, Changed, PartsChanged).
+            private int _quietTicks;
+
+            private void Poll()
+            {
+                if (!_rendering && !_bar.IsMouseOver && ++_quietTicks < 4)
+                {
+                    return;
+                }
+
+                _quietTicks = 0;
+                Check();
             }
 
             private void StartFast()
@@ -420,6 +456,24 @@ namespace RetroBar.Utilities
                     }
                     catch (InvalidOperationException)
                     {
+                        continue;
+                    }
+
+                    bool across = _edge() is AppBarEdge.Top or AppBarEdge.Bottom;
+                    if (across && GetLitByParts(element))
+                    {
+                        continue;
+                    }
+
+                    if (element is ILitParts)
+                    {
+                        // (Its lights are drawn apart, in DrawParts: here only where it is matters.)
+                        if (items == null)
+                        {
+                            text.Append('m').Append((int)Math.Round(bounds.X * 4)).Append(',').Append((int)Math.Round(bounds.Y * 4)).Append(',')
+                                .Append((int)Math.Round(opacity * 50)).Append(';');
+                        }
+
                         continue;
                     }
 
@@ -631,7 +685,7 @@ namespace RetroBar.Utilities
             private const double HighlightShare = 1.15;
 
             private static void DrawEdgeLine(DrawingContext dc, Color c, AppBarEdge edge, bool horizontal, double centre, double radius, bool flat,
-                double width, double height, double inset, double thickness, byte alpha)
+                double width, double height, double inset, double thickness, byte alpha, double fade = 0.12)
             {
                 Rect rect = edge switch
                 {
@@ -649,8 +703,8 @@ namespace RetroBar.Utilities
                 if (flat)
                 {
                     // Full along most of its length, and fading at the two ends.
-                    brush.GradientStops.Add(new GradientStop(Color.FromArgb(alpha, c.R, c.G, c.B), 0.12));
-                    brush.GradientStops.Add(new GradientStop(Color.FromArgb(alpha, c.R, c.G, c.B), 0.88));
+                    brush.GradientStops.Add(new GradientStop(Color.FromArgb(alpha, c.R, c.G, c.B), fade));
+                    brush.GradientStops.Add(new GradientStop(Color.FromArgb(alpha, c.R, c.G, c.B), 1 - fade));
                 }
                 else
                 {
@@ -662,12 +716,83 @@ namespace RetroBar.Utilities
                 dc.DrawRectangle(brush, null, rect);
             }
 
+            // The lights of the parts of the PC's readings (each label, lit stretch of a meter and number), soft as the others are. They are a
+            // drawing of their own, filled again as the readings change, so that the rest is not redone for it.
+            private readonly DrawingGroup _parts = new();
+
+            // How much of the usual light a part has, and how much of that when it is in the further half of the bar.
+            private const double PartStrength = 1.0;
+            private const double PartFar = 0.45;
+
+            // How far a part's light reaches past its sides, along the line and in the glow under it, and how much of the line fades at each end.
+            private const double PartLineRoom = 9;
+            private const double PartGlowRoom = 12;
+            private const double PartFade = 0.5;
+
+            private void Parts_OnChanged(object sender, EventArgs e) => DrawParts();
+
+            private void DrawParts()
+            {
+                using DrawingContext dc = _parts.Open();
+                AppBarEdge edge = _edge();
+                if (!Settings.Instance.TaskbarReflections || edge is not (AppBarEdge.Top or AppBarEdge.Bottom))
+                {
+                    return;
+                }
+
+                double width = _bar.ActualWidth, height = _bar.ActualHeight;
+                double pixel = 1 / Math.Max(0.5, VisualTreeHelper.GetDpi(this).DpiScaleX * Math.Max(0.1, Settings.Instance.TaskbarScale));
+                dc.PushClip(new RectangleGeometry(new Rect(0, 0, width, height)));
+                foreach (FrameworkElement element in Elements.ToArray())
+                {
+                    if (element is not ILitParts lit || !element.IsVisible || !_bar.IsAncestorOf(element))
+                    {
+                        continue;
+                    }
+
+                    GeneralTransform toBar = element.TransformToVisual(_bar);
+                    foreach (var (part, colour) in lit.Lights)
+                    {
+                        Rect r = toBar.TransformBounds(part);
+                        double from = edge == AppBarEdge.Bottom ? r.Top : height - r.Bottom;
+                        double strength = PartStrength * (from > height / 2 ? PartFar : 1);
+                        Color c = Color.FromRgb(
+                            (byte)(colour.R + (255 - colour.R) * 0.12),
+                            (byte)(colour.G + (255 - colour.G) * 0.12),
+                            (byte)(colour.B + (255 - colour.B) * 0.12));
+                        byte glow = (byte)Math.Min(255, GlowAlpha * strength * colour.A / 255);
+                        byte line = (byte)Math.Min(255, LineAlpha * strength * colour.A / 255);
+                        double centre = r.X + r.Width / 2;
+
+                        var brush = new RadialGradientBrush();
+                        brush.GradientStops.Add(new GradientStop(Color.FromArgb(glow, c.R, c.G, c.B), 0));
+                        brush.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(glow * 0.4), c.R, c.G, c.B), 0.5));
+                        brush.GradientStops.Add(new GradientStop(Color.FromArgb(0, c.R, c.G, c.B), 1));
+                        brush.Freeze();
+
+                        // (As for the others: the glow starts under the dark outline on the edge.)
+                        dc.PushClip(new RectangleGeometry(new Rect(0, edge == AppBarEdge.Bottom ? pixel : 0, width, Math.Max(0, height - pixel))));
+                        dc.DrawEllipse(brush, null, new Point(centre, edge == AppBarEdge.Bottom ? 0 : height), r.Width / 2 + PartGlowRoom, height * Reach);
+                        dc.Pop();
+
+                        double radius = r.Width / 2 + PartLineRoom;
+                        DrawEdgeLine(dc, c, edge, true, centre, radius, true, width, height, 0, pixel, (byte)Math.Min(255, line * OutlineShare), PartFade);
+                        DrawEdgeLine(dc, c, edge, true, centre, radius, true, width, height, pixel, pixel, (byte)Math.Min(255, line * HighlightShare), PartFade);
+                    }
+                }
+
+                dc.Pop();
+            }
+
             protected override void OnRender(DrawingContext dc)
             {
                 if (!Settings.Instance.TaskbarReflections)
                 {
                     return;
                 }
+
+                DrawParts();
+                dc.DrawDrawing(_parts);
 
                 var items = new List<Item>();
                 Snapshot(items);

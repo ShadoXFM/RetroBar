@@ -9,7 +9,7 @@
     <Grid MouseEnter="CpuTempPanel_OnMouseEnter" MouseLeave="CpuTempPanel_OnMouseLeave">
         <!-- The pointer's area: the widget's own width and a little more at each side, and the bar's height (reaching past the widget's box, top
              and bottom, which takes no room), so it is easy to hover (the Windows XFM Aero theme has the widgets close together and tight). The mouse handlers are on the grid, so the area and the widget are one for them. -->
-        <Border Background="Transparent" Margin="-3,-24" />
+        <Border x:Name="HitArea" Background="Transparent" Margin="-3,-24" />
     <!-- Transparent background so the whole widget takes the pointer that opens the graph. -->
     <StackPanel x:Name="CpuTempPanel"
                 Orientation="Horizontal"
@@ -44,8 +44,10 @@
                             VerticalAlignment="Center"
                             Visibility="Collapsed"
                             utilities:MonitorOffset.Tag="CpuSparkline" />
+        <!-- The line of the two-row look (see StatRows), in place of the three above. -->
+        <controls:StatRows x:Name="CpuStats" Margin="6,0,0,0" Visibility="Collapsed" />
     </StackPanel>
-    <!-- The graph of the temperature of the last five minutes: opens and closes as the weather's forecast does (the same frame, the same
+    <!-- The graph of the load of the last five minutes: opens and closes as the weather's forecast does (the same frame, the same
          slide; see CpuTempDisplay.xaml.cs). -->
     <Popup x:Name="GraphPopup"
            StaysOpen="True"
@@ -68,7 +70,7 @@
                     <StackPanel Margin="5.4,6.8,5.4,5.8"
                                 Width="250"
                                 Effect="{DynamicResource PopupContentShadow}">
-                        <!-- The temperature and the name of the processor, one line: 49° · AMD Ryzen 7 5800X -->
+                        <!-- The temperature and the name of the processor, one line: 49° · AMD Ryzen 7 5800X. The graph under it is of the load. -->
                         <DockPanel Margin="2,0,2,0">
                             <!-- The maker's logo (see BrandLogos), if there is one. -->
                             <controls:BrandLogo x:Name="GraphBrand" DockPanel.Dock="Left" VerticalAlignment="Center" />
@@ -81,9 +83,9 @@
                                    TextTrimming="CharacterEllipsis"
                                    Margin="0" />
                         </DockPanel>
-                        <controls:CpuTempGraph x:Name="Graph"
-                                               Height="108"
-                                               Margin="0,9,0,0" />
+                        <controls:UsageGraph x:Name="Graph"
+                                             Height="108"
+                                             Margin="0,9,0,0" />
                         <!-- Min, average and max across the width of the widget: the first at the left, the last at the right, the
                              second between them. -->
                         <Grid Margin="2,6,2,0">
@@ -106,6 +108,7 @@
                                        FontFamily="{DynamicResource WidgetLabelFontFamily}"
                                        FontWeight="Normal" />
                         </Grid>
+                        <controls:UsageBlock x:Name="GpuBlock" Visibility="Collapsed" />
                     </StackPanel>
                 </ContentControl>
             </Grid>

@@ -8,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Microsoft.Win32;
 
 namespace RetroBar.Utilities
@@ -29,6 +30,11 @@ namespace RetroBar.Utilities
         private BitmapSource _image;
         private int _position = 4;
 
+        // Windows does not always say that the background changed (a change of virtual desktop, some slideshows and programs): what it has
+        // written down about it is looked at as well. A few registry values, no more.
+        private readonly DispatcherTimer _watch = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1.5) };
+        private string _written;
+
         public TaskbarWallpaper()
         {
             IsHitTestVisible = false;
@@ -41,6 +47,14 @@ namespace RetroBar.Utilities
             _picture.CacheMode = new BitmapCache(1.0);
             Children.Add(_picture);
             _picture.Visibility = Visibility.Collapsed;
+
+            _watch.Tick += (s, e) =>
+            {
+                if (Wanted && Written() != _written)
+                {
+                    Reload();
+                }
+            };
 
             Loaded += OnLoaded;
             Unloaded += OnUnloaded;
@@ -58,11 +72,13 @@ namespace RetroBar.Utilities
             SystemEvents.UserPreferenceChanged += OnSystemChanged;
             SystemEvents.DisplaySettingsChanged += OnDisplaysChanged;
             Settings.Instance.PropertyChanged += OnSettingChanged;
+            _watch.Start();
             Reload();
         }
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
+            _watch.Stop();
             if (_window != null)
             {
                 _window.LocationChanged -= OnWindowMoved;
@@ -100,8 +116,42 @@ namespace RetroBar.Utilities
         // The picture the desktop has on the display this window is on.
         private int _screenWidth, _screenHeight;
 
+        // What Windows has written down about the background: its file, how it is laid out, and the picture it made for each display.
+        private static string Written()
+        {
+            try
+            {
+                using RegistryKey desktop = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop");
+                if (desktop == null)
+                {
+                    return "";
+                }
+
+                var written = new System.Text.StringBuilder();
+                foreach (string name in desktop.GetValueNames())
+                {
+                    if (name.StartsWith("TranscodedImageCache", StringComparison.OrdinalIgnoreCase)
+                        || name.Equals("WallPaper", StringComparison.OrdinalIgnoreCase)
+                        || name.Equals("WallpaperStyle", StringComparison.OrdinalIgnoreCase)
+                        || name.Equals("TileWallpaper", StringComparison.OrdinalIgnoreCase))
+                    {
+                        object value = desktop.GetValue(name);
+                        written.Append(name).Append('=').Append(value is byte[] bytes ? Convert.ToBase64String(bytes) : value).Append(';');
+                    }
+                }
+
+                return written.ToString();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("Taskbar wallpaper: " + ex.Message);
+                return "";
+            }
+        }
+
         private void Reload()
         {
+            _written = Written();
             _image = null;
             _path = null;
             try

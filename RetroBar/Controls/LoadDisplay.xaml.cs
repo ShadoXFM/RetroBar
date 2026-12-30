@@ -29,6 +29,41 @@ namespace RetroBar.Controls
 
         public LoadKind Kind { get; set; } = LoadKind.Gpu;
 
+        // The processor's widget, whose popup has the graphics card's graph in it: while it is shown, the pointer here opens that one.
+        private CpuTempDisplay _popupHost;
+        internal CpuTempDisplay PopupHost
+        {
+            get => _popupHost;
+            set
+            {
+                _popupHost = value;
+                value.Partner = this;
+            }
+        }
+
+        // The two-row look on the bar (Taskbar.Stats.cs), for the graphics card: its line is under the processor's, and takes the pointer of
+        // its own row only.
+        private bool _compact;
+        public bool Compact
+        {
+            get => _compact;
+            set
+            {
+                _compact = value;
+                // (The place tuned for the one-row look has margins of its own, which set this line apart from the processor's.)
+                MonitorOffset.SetTag(LoadPanel, value ? "PcStatsGpu" : "LoadPanel");
+                IconHost.Visibility = ValueText.Visibility = Line.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+                Stats.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+                HitArea.Margin = new Thickness(-3, value ? 0 : -24, -3, -24);
+                if (!value)
+                {
+                    StatRows.StopReflecting(this);
+                }
+
+                ShowReading();
+            }
+        }
+
         private UsageHistory History => Kind == LoadKind.Gpu ? SystemLoadMonitor.Gpu : SystemLoadMonitor.Disk;
 
         private bool Wanted => Kind == LoadKind.Gpu ? Settings.Instance.ShowGpu : Settings.Instance.ShowDisk;
@@ -140,6 +175,14 @@ namespace RetroBar.Controls
                 ValueText.Text = $"{Math.Round(_percent.Value)}%";
                 Line.MinSpan = 10;
                 Line.SetValues(History.Last().Select(s => s.Value).ToArray());
+                if (_compact)
+                {
+                    bool fahrenheit = Settings.Instance.WeatherUseFahrenheit;
+                    Stats.Show(CpuTempDisplay.LoadColumns(fahrenheit),
+                        CpuTempDisplay.LoadRow("GPU", _percent, SystemLoadMonitor.GpuCelsius, fahrenheit));
+                    Stats.Reflect(this, 0.65);
+                }
+
                 Visibility = Visibility.Visible;
             }
             else
@@ -218,6 +261,12 @@ namespace RetroBar.Controls
 
         private void LoadPanel_OnMouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
         {
+            if (_popupHost?.IsVisible == true)
+            {
+                _popupHost.PartnerEntered();
+                return;
+            }
+
             _graphCloseTimer?.Stop();
             if (GraphPopup.IsOpen && !_slide.Closing)
             {
@@ -232,7 +281,11 @@ namespace RetroBar.Controls
             _graphOpenTimer.Start();
         }
 
-        private void LoadPanel_OnMouseLeave(object sender, System.Windows.Input.MouseEventArgs e) => ScheduleGraphClose();
+        private void LoadPanel_OnMouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            _popupHost?.PartnerLeft();
+            ScheduleGraphClose();
+        }
 
         private void GraphPopup_OnMouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
         {
@@ -294,14 +347,15 @@ namespace RetroBar.Controls
         {
             string Percent(double value) => $"{Math.Round(value)}%";
 
+            Graph.History = History;
             Graph.Refresh();
             UsageHistory.Sample[] samples = History.Last();
             if (_percent.HasValue)
             {
                 GraphBrand.Brand = Kind == LoadKind.Gpu ? BrandLogos.ForGpu(SystemLoadMonitor.GpuName) : null;
-                // The memory in use, then the card's name, as the CPU's popup has the processor's: the load is on the bar already, and is left out to save room.
+                // The graphics card: its temperature (the load is the graph's), then its name, as the CPU's popup has the processor's.
                 GraphHeader.Text = Kind == LoadKind.Gpu
-                    ? (SystemLoadMonitor.GpuMemoryBytes is double memory ? $"{Bytes(memory)} \u00b7 {SystemLoadMonitor.GpuName}" : SystemLoadMonitor.GpuName)
+                    ? CpuTempDisplay.Header(SystemLoadMonitor.GpuCelsius, SystemLoadMonitor.GpuName)
                     : $"{Percent(_percent.Value)} \u00b7 \u2193 {Bytes(SystemLoadMonitor.DiskReadBytesPerSecond, "/s")} \u00b7 \u2191 {Bytes(SystemLoadMonitor.DiskWriteBytesPerSecond, "/s")}";
             }
 

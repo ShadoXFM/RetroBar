@@ -34,6 +34,20 @@
                Style="{DynamicResource MediaPlayerAlbumArtStyle}"
                Visibility="Collapsed"
                utilities:MonitorOffset.Tag="MediaAlbumArt" />
+        <!-- More room between the art and the buttons (3 pixels at 125%): an element of its own, as the per-monitor margins of the art
+             and of the buttons would replace one set on them. None without art. -->
+        <Border>
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Width" Value="2.4" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Visibility, ElementName=AlbumArtImage}" Value="Collapsed">
+                            <Setter Property="Width" Value="0" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+        </Border>
         <!-- The album art comes first, then the transport buttons, then the track text. -->
         <!-- Real, interactive buttons live in code (see InitializeTransportButtonAdorners in
              MediaPlayer.xaml.cs), each hosted in its own Adorner anchored to one of these
@@ -270,31 +284,39 @@
                                         Margin="2,0,2,0"
                                         HorizontalAlignment="Center"
                                         IsHitTestVisible="False" />
-                                <Image x:Name="SeekAlbumArtImage"
-                                       MaxHeight="280"
-                                       MaxWidth="500"
-                                       Stretch="Uniform"
-                                       HorizontalAlignment="Center"
-                                       Margin="8.4,7.4,8.4,4"
-                                       Visibility="Collapsed"
-                                       SnapsToDevicePixels="True"
-                                       UseLayoutRounding="True"
-                                       RenderOptions.BitmapScalingMode="HighQuality"
-                                       utilities:MonitorOffset.Tag="MediaSeekAlbumArt">
-                                    <!-- A shadow all round the art, wider than the one under the text and glyphs (it has room: the art is 8 DIPs in from the
-                                         frame). -->
-                                    <Image.Effect>
-                                        <DropShadowEffect BlurRadius="8" ShadowDepth="0" Opacity="0.85" Color="Black" />
-                                    </Image.Effect>
-                                    <Image.Height>
-                                        <MultiBinding Converter="{StaticResource sumWidthsConverter}" ConverterParameter="104.8">
-                                            <Binding ElementName="SeekBackButton" Path="ActualWidth" />
-                                            <Binding ElementName="SeekPlayPauseButton" Path="ActualWidth" />
-                                            <Binding ElementName="SeekForwardButton" Path="ActualWidth" />
-                                            <Binding ElementName="SeekTimeWidthRef" Path="ActualWidth" />
-                                        </MultiBinding>
-                                    </Image.Height>
-                                </Image>
+                                <Grid>
+                                    <!-- The art blurring away all round, in place of the art itself when that is asked for (see UpdatePopupArtFade). -->
+                                    <Rectangle x:Name="SeekAlbumArtFade"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Top"
+                                               IsHitTestVisible="False"
+                                               Visibility="Collapsed" />
+                                    <Image x:Name="SeekAlbumArtImage"
+                                           MaxHeight="280"
+                                           MaxWidth="500"
+                                           Stretch="Uniform"
+                                           HorizontalAlignment="Center"
+                                           Margin="8.4,7.4,8.4,4"
+                                           Visibility="Collapsed"
+                                           SnapsToDevicePixels="True"
+                                           UseLayoutRounding="True"
+                                           RenderOptions.BitmapScalingMode="HighQuality"
+                                           utilities:MonitorOffset.Tag="MediaSeekAlbumArt">
+                                        <!-- A shadow all round the art, wider than the one under the text and glyphs (it has room: the art is 8 DIPs in from the
+                                             frame). -->
+                                        <Image.Effect>
+                                            <DropShadowEffect BlurRadius="8" ShadowDepth="0" Opacity="0.85" Color="Black" />
+                                        </Image.Effect>
+                                        <Image.Height>
+                                            <MultiBinding Converter="{StaticResource sumWidthsConverter}" ConverterParameter="104.8">
+                                                <Binding ElementName="SeekBackButton" Path="ActualWidth" />
+                                                <Binding ElementName="SeekPlayPauseButton" Path="ActualWidth" />
+                                                <Binding ElementName="SeekForwardButton" Path="ActualWidth" />
+                                                <Binding ElementName="SeekTimeWidthRef" Path="ActualWidth" />
+                                            </MultiBinding>
+                                        </Image.Height>
+                                    </Image>
+                                </Grid>
                                 <!-- The lyrics (see MediaPlayer.Lyrics.cs), under the art, as wide as the controls row: a window of a fixed height
                                      (set in code) onto the lines, whose rows are added in code and which is scrolled by moving the panel up. Its room is
                                      kept from when the lyrics are asked for, so the popup does not change height when they arrive. -->
@@ -324,13 +346,13 @@
                                     <Button x:Name="SeekBackButton"
                                             Style="{DynamicResource MediaPlayerButtonStyle}"
                                             Visibility="Hidden">
-                                        <Path x:Name="SeekBackGlyph"
+                                        <controls:SmoothPath x:Name="SeekBackGlyph"
                                               Style="{DynamicResource MediaPlayerGlyphStyle}" />
                                     </Button>
                                     <Button x:Name="SeekForwardButton"
                                             Style="{DynamicResource MediaPlayerButtonStyle}"
                                             Visibility="Hidden">
-                                        <Path x:Name="SeekForwardGlyph"
+                                        <controls:SmoothPath x:Name="SeekForwardGlyph"
                                               Style="{DynamicResource MediaPlayerGlyphStyle}" />
                                     </Button>
                                 </Canvas>
@@ -464,7 +486,7 @@
                                             VerticalAlignment="Center"
                                             Margin="5,0,1,0"
                                             utilities:MonitorOffset.Tag="MediaSeekButtonPrevious">
-                                        <Path x:Name="SeekPreviousGlyph"
+                                        <controls:SmoothPath x:Name="SeekPreviousGlyph"
                                               Data="{DynamicResource MediaPlayerPreviousGeometry}"
                                               Style="{DynamicResource MediaPlayerGlyphStyle}"
                                               utilities:MonitorOffset.Tag="MediaSeekGlyphSkipPrevious" />
@@ -476,7 +498,7 @@
                                             VerticalAlignment="Center"
                                             Margin="1,0,1,0"
                                             utilities:MonitorOffset.Tag="MediaSeekButtonPlayPause">
-                                        <Path x:Name="SeekPlayPauseGlyph"
+                                        <controls:SmoothPath x:Name="SeekPlayPauseGlyph"
                                               Data="{DynamicResource MediaPlayerPlayGeometry}"
                                               Style="{DynamicResource MediaPlayerGlyphStyle}"
                                               utilities:MonitorOffset.Tag="MediaSeekGlyphPlayPause" />
@@ -488,7 +510,7 @@
                                             VerticalAlignment="Center"
                                             Margin="1,0,1,0"
                                             utilities:MonitorOffset.Tag="MediaSeekButtonNext">
-                                        <Path x:Name="SeekNextGlyph"
+                                        <controls:SmoothPath x:Name="SeekNextGlyph"
                                               Data="{DynamicResource MediaPlayerNextGeometry}"
                                               Style="{DynamicResource MediaPlayerGlyphStyle}"
                                               utilities:MonitorOffset.Tag="MediaSeekGlyphSkipNext" />
@@ -506,7 +528,7 @@
                                          existing Binding) - use X to nudge this slider's position
                                          instead, same as usual. -->
                                     <Slider x:Name="SeekSlider"
-                                            Style="{DynamicResource MediaSeekSliderStyle}"
+                                            Style="{DynamicResource MediaTimeSliderStyle}"
                                             Height="16"
                                             VerticalAlignment="Center"
                                             Margin="6,0"

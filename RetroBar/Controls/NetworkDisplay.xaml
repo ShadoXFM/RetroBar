@@ -47,6 +47,8 @@
                             VerticalAlignment="Center"
                             Visibility="Collapsed"
                             utilities:MonitorOffset.Tag="NetworkSparkline" />
+        <!-- What goes out and what comes in, the two lines of the two-row look (see StatRows), in place of the three above. -->
+        <controls:StatRows x:Name="Stats" Margin="6,0,0,0" Visibility="Collapsed" />
     </StackPanel>
     <!-- The details of the connection: opens and closes as the weather's forecast does (the same frame, the same slide; see
          NetworkDisplay.xaml.cs). -->

@@ -47,6 +47,8 @@
                             VerticalAlignment="Center"
                             Visibility="Collapsed"
                             utilities:MonitorOffset.Tag="RamSparkline" />
+        <!-- The memory's and the graphics memory's lines of the two-row look (see StatRows), in place of the three above. -->
+        <controls:StatRows x:Name="Stats" Margin="6,0,0,0" Visibility="Collapsed" />
     </StackPanel>
     <!-- The graph of the memory in use over the last five minutes: opens and closes as the weather's forecast does (the same frame, the same
          slide; see RamDisplay.xaml.cs). -->
@@ -109,6 +111,7 @@
                                        FontFamily="{DynamicResource WidgetLabelFontFamily}"
                                        FontWeight="Normal" />
                         </Grid>
+                        <controls:UsageBlock x:Name="VramBlock" Visibility="Collapsed" />
                     </StackPanel>
                 </ContentControl>
             </Grid>

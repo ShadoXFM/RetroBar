@@ -96,10 +96,13 @@ namespace RetroBar
 
                 // The graphs and the weather in words are the Windows 11 style's, each with an option of its own.
                 WeatherDisplayControl.Details = _windows11Applied && Settings.Instance.WidgetDetails;
-                bool graphs = _windows11Applied && Settings.Instance.WidgetGraphs;
+                // The PC's readings in two rows with meters (Taskbar.Stats.cs) have no small line graphs.
+                bool twoRows = _windows11Applied && Settings.Instance.WidgetTwoRows;
+                bool graphs = _windows11Applied && Settings.Instance.WidgetGraphs && !twoRows;
                 CpuTempDisplayControl.Details = graphs;
                 RamDisplayControl.Details = graphs;
                 NetworkDisplayControl.Details = graphs;
+                ApplyStatsLook(twoRows);
                 UpdateWidgetGraphSizes();
             }
         }
@@ -230,6 +233,7 @@ namespace RetroBar
             this.hotkeyManager = hotkeyManager;
 
             InitializeComponent();
+            GpuDisplayControl.PopupHost = CpuTempDisplayControl;
             RamDisplayControl.IsVisibleChanged += (s, e) => UpdateTrayContentFlags();
             NetworkDisplayControl.IsVisibleChanged += (s, e) => UpdateTrayContentFlags();
             Loaded += (s, e) => UpdateWidgetGraphSizes();
@@ -634,7 +638,21 @@ namespace RetroBar
         
         protected override IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
+            // A bar that had to be kept on its edge (see KeepOnEdge) answers the desktop's "your place may have changed" itself: the
+            // library's way would register the wrong place again.
+            if (_keptOnEdge && msg == AppBarCallbackMessage && wParam.ToInt64() == AbnPosChanged)
+            {
+                RegisterTruePlace(onlyIfNotReserved: true);
+                handled = true;
+                return IntPtr.Zero;
+            }
+
             base.WndProc(hwnd, msg, wParam, lParam, ref handled);
+
+            if (msg == (int)NativeMethods.WM.WINDOWPOSCHANGING)
+            {
+                KeepOnEdge(lParam);
+            }
 
             if ((msg == (int)NativeMethods.WM.SYSCOLORCHANGE || 
                     msg == (int)NativeMethods.WM.SETTINGCHANGE) && 
@@ -693,6 +711,115 @@ namespace RetroBar
             _workAreaWatchdog = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
             _workAreaWatchdog.Tick += (s, e) => EnsureWorkAreaReserved();
             _workAreaWatchdog.Start();
+        }
+
+        private bool _keptOnEdge;
+
+        // The bar is not let float, with free desktop between it and its edge: on the second monitor after a start, Windows can answer the
+        // app bar's request for its place with a height that goes with the main screen's taskbar and scale, and it gives the same answer
+        // however often it is asked. So the move itself is corrected. (Over another app bar it is not floating: the work area ends before
+        // them both.) Only a move across the whole of the monitor's side is looked at, which is what placing an app bar is.
+        private void KeepOnEdge(IntPtr lParam)
+        {
+            if (AppBarMode != AppBarMode.Normal || Screen == null)
+            {
+                return;
+            }
+
+            var pos = NativeMethods.WINDOWPOS.FromMessage(lParam);
+            var info = new WatchMonitorInfo { Size = Marshal.SizeOf<WatchMonitorInfo>() };
+            if ((pos.flags & (NativeMethods.SetWindowPosFlags.SWP_NOMOVE | NativeMethods.SetWindowPosFlags.SWP_NOSIZE)) != 0 ||
+                !GetMonitorInfo(Screen.HMonitor, ref info))
+            {
+                return;
+            }
+
+            bool across = pos.x == info.Monitor.Left && pos.x + pos.cx == info.Monitor.Right;
+            bool down = pos.y == info.Monitor.Top && pos.y + pos.cy == info.Monitor.Bottom;
+            int x = pos.x, y = pos.y;
+            switch (AppBarEdge)
+            {
+                case AppBarEdge.Bottom when across && info.Work.Bottom - (pos.y + pos.cy) > 2:
+                    y = info.Monitor.Bottom - pos.cy;
+                    break;
+                case AppBarEdge.Top when across && pos.y - info.Work.Top > 2:
+                    y = info.Monitor.Top;
+                    break;
+                case AppBarEdge.Left when down && pos.x - info.Work.Left > 2:
+                    x = info.Monitor.Left;
+                    break;
+                case AppBarEdge.Right when down && info.Work.Right - (pos.x + pos.cx) > 2:
+                    x = info.Monitor.Right - pos.cx;
+                    break;
+                default:
+                    return;
+            }
+
+            // (The library has just registered the place that is being corrected: the true one is registered after it.)
+            Dispatcher.BeginInvoke(new Action(() => RegisterTruePlace(onlyIfNotReserved: false)));
+
+            if (!_keptOnEdge)
+            {
+                _keptOnEdge = true;
+                ShellLogger.Info($"Taskbar: the bar of {Screen.DeviceName} was to be placed off its edge (at {pos.x},{pos.y}); kept at {x},{y}");
+            }
+
+            pos.x = x;
+            pos.y = y;
+            pos.UpdateMessage(lParam);
+        }
+
+        private const long AbnPosChanged = 1;
+        private const int AbmSetPos = 3;
+        private static readonly int AppBarCallbackMessage = NativeMethods.RegisterWindowMessage("AppBarMessage");
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+
+        // Tells the desktop where the bar is, in the screen's own pixels (the thread made per-monitor aware for the length of the call):
+        // asked in the process's scaled coordinates about the bar's own window, Windows answers with the main screen's taskbar's height,
+        // and reserves nothing on the bar's screen.
+        private void RegisterTruePlace(bool onlyIfNotReserved)
+        {
+            if (AppBarMode != AppBarMode.Normal || IsClosing || Screen == null || Handle == IntPtr.Zero)
+            {
+                return;
+            }
+
+            IntPtr previous = SetThreadDpiAwarenessContext(new IntPtr(-4));
+            try
+            {
+                var info = new WatchMonitorInfo { Size = Marshal.SizeOf<WatchMonitorInfo>() };
+                if (!GetWindowRect(Handle, out WatchRect bar) || !GetMonitorInfo(Screen.HMonitor, ref info))
+                {
+                    return;
+                }
+
+                int gap = AppBarEdge switch
+                {
+                    AppBarEdge.Bottom => info.Work.Bottom - bar.Top,
+                    AppBarEdge.Top => bar.Bottom - info.Work.Top,
+                    AppBarEdge.Left => bar.Right - info.Work.Left,
+                    _ => info.Work.Right - bar.Left,
+                };
+                if (onlyIfNotReserved && gap <= 2)
+                {
+                    return;
+                }
+
+                var data = new NativeMethods.APPBARDATA
+                {
+                    cbSize = Marshal.SizeOf<NativeMethods.APPBARDATA>(),
+                    hWnd = Handle,
+                    uEdge = (int)AppBarEdge,
+                    rc = new NativeMethods.Rect { Left = bar.Left, Top = bar.Top, Right = bar.Right, Bottom = bar.Bottom },
+                };
+                NativeMethods.SHAppBarMessage(AbmSetPos, ref data);
+            }
+            finally
+            {
+                SetThreadDpiAwarenessContext(previous);
+            }
         }
 
         private void EnsureWorkAreaReserved()

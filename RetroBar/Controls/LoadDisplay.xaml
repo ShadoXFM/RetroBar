@@ -10,7 +10,7 @@
     <Grid MouseEnter="LoadPanel_OnMouseEnter" MouseLeave="LoadPanel_OnMouseLeave">
         <!-- The pointer's area: the widget's own width and a little more at each side, and the bar's height (reaching past the widget's box, top
              and bottom, which takes no room), so it is easy to hover (the Windows XFM Aero theme has the widgets close together and tight). The mouse handlers are on the grid, so the area and the widget are one for them. -->
-        <Border Background="Transparent" Margin="-3,-24" />
+        <Border x:Name="HitArea" Background="Transparent" Margin="-3,-24" />
     <!-- Transparent background so the whole widget takes the pointer that opens the graph. -->
     <StackPanel x:Name="LoadPanel"
                 Orientation="Horizontal"
@@ -36,6 +36,8 @@
                             Margin="3,0,2,2"
                             VerticalAlignment="Center"
                             utilities:MonitorOffset.Tag="RamSparkline" />
+        <!-- The graphics card's line of the two-row look (see StatRows), in place of the three above. -->
+        <controls:StatRows x:Name="Stats" Margin="6,0,0,0" FirstRow="1" Visibility="Collapsed" />
     </StackPanel>
     <!-- The graph of the last five minutes: opens and closes as the weather's forecast does (the same frame, the same
          slide; see LoadDisplay.xaml.cs). -->

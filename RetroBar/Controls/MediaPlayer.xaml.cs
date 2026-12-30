@@ -347,6 +347,17 @@ namespace RetroBar.Controls
 
         private void Settings_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
+            if (e.PropertyName == nameof(Settings.MediaArtFade))
+            {
+                UpdatePopupArtFade();
+                if (_albumArtAdorner != null)
+                {
+                    UpdateAlbumArtAdorner();
+                }
+
+                UpdateVuMeterOffset();
+            }
+
             if (e.PropertyName == nameof(Settings.ShowMediaPlayerAlbumArt))
             {
                 UpdateAlbumArt();
@@ -684,6 +695,7 @@ namespace RetroBar.Controls
                     if (SeekPopup.IsOpen)
                     {
                         UpdateSeekSliderWidth();
+                        UpdatePopupArtFade();
                     }
                 };
                 UpdateSeekSliderWidth();
@@ -707,6 +719,7 @@ namespace RetroBar.Controls
             }
 
             UpdateSeekSliderWidth();
+            UpdatePopupArtFade();
         }
 
         private void UpdateAlbumArt()
@@ -820,16 +833,24 @@ namespace RetroBar.Controls
                 layer.Add(_albumArtAdorner);
             }
 
-            _albumArtBrush.ImageSource = AlbumArtImage.Source;
-
             string deviceName = (Window.GetWindow(this) as Taskbar)?.Screen.DeviceName;
             MonitorOffsetValue offset = MonitorAdjustments.Get(deviceName, "MediaAlbumArt");
 
             // AlbumArtImage.Width/Height (the style-set explicit value), not ActualWidth/
             // ActualHeight - ActualWidth inherits the exact same Image+UniformToFill inflation
             // this whole fix is working around, so it can't be trusted as a fallback either.
-            _albumArtContainer.Width = offset.Width ?? AlbumArtImage.Width;
-            _albumArtContainer.Height = offset.Height ?? AlbumArtImage.Height;
+            double width = offset.Width ?? AlbumArtImage.Width;
+            double height = offset.Height ?? AlbumArtImage.Height;
+
+            // Faded, the box is wider: a way out on each side of the art, which is where it was (see MediaPlayer.ArtFade.cs).
+            bool fades = ArtFades;
+            double tail = fades ? width * ArtTail : 0;
+            _albumArtContainer.Width = width + 2 * tail;
+            _albumArtContainer.Height = height;
+            _albumArtBrush.Stretch = fades ? Stretch.Fill : Stretch.UniformToFill;
+            _albumArtBrush.ImageSource = fades
+                ? FadedArt(AlbumArtImage.Source, width, height, VisualTreeHelper.GetDpi(this).DpiScaleX * (offset.Scale ?? 1))
+                : AlbumArtImage.Source;
 
             // On the container, not _albumArtVisual: the Image now sits inside a fixed-size
             // clipped Border (see above), so a transform on the Image itself shifts its content
@@ -838,17 +859,17 @@ namespace RetroBar.Controls
             // the box (clip window and all) as a single unit, leaving the image centered and
             // cleanly UniformToFill-cropped inside it.
             bool hasScale = offset.Scale.HasValue && offset.Scale.Value != 1;
-            if (offset.X != 0 || offset.Y != 0 || hasScale)
+            if (offset.X != 0 || offset.Y != 0 || hasScale || fades)
             {
                 var group = new TransformGroup();
 
                 if (hasScale)
                 {
-                    _albumArtContainer.RenderTransformOrigin = new Point(0.5, 0.5);
-                    group.Children.Add(new ScaleTransform(offset.Scale.Value, offset.Scale.Value));
+                    // About the middle of the art itself, not of the box with its way out.
+                    group.Children.Add(new ScaleTransform(offset.Scale.Value, offset.Scale.Value, tail + width / 2, height / 2));
                 }
 
-                group.Children.Add(new TranslateTransform(offset.X, offset.Y));
+                group.Children.Add(new TranslateTransform(offset.X - tail, offset.Y));
                 _albumArtContainer.RenderTransform = group;
             }
             else
@@ -864,6 +885,9 @@ namespace RetroBar.Controls
             _albumArtAdorner.InvalidateMeasure();
         }
 
+        /// <summary>The album art as it is shown (null without any): see MediaGlassPane.</summary>
+        internal FrameworkElement ArtFrame => _albumArtContainer;
+
         private void RemoveAlbumArtAdorner()
         {
             if (_albumArtAdorner == null)
@@ -877,6 +901,9 @@ namespace RetroBar.Controls
             _albumArtVisual = null;
             _albumArtBrush = null;
         }
+
+        // How far in from its left end the VU meter comes up, for a player that is not Spotify.
+        private const double VuMeterSoftEnd = 14;
 
         private void UpdateVuMeterOffset()
         {
@@ -935,6 +962,10 @@ namespace RetroBar.Controls
             double rowHeight = TrackTextHost.ActualHeight;
             double meterHeight = offset.Height ?? rowHeight;
             VuMeterContainer.Height = meterHeight;
+            // The meter's left end. With any player but Spotify it blurs away over a short way; Spotify's (in the cover's colour) only
+            // comes in with the art it is behind, where that blurs away, or its end would show through there.
+            VuMeterContainer.OpacityMask = !IsSpotifySource ? ArtRamp(0, VuMeterSoftEnd)
+                : coverShown && ArtFades && _albumArtContainer != null ? ArtRamp(0, _albumArtContainer.Height * ArtSoftEdge) : null;
             Canvas.SetLeft(VuMeterContainer, 0);
             Canvas.SetTop(VuMeterContainer, (rowHeight - meterHeight) / 2);
             VuMeterContainer.RenderTransform = new TranslateTransform(nudgeX - leftOffset, offset.Y);

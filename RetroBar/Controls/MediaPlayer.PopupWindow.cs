@@ -24,16 +24,13 @@ namespace RetroBar.Controls
     /// </summary>
     public partial class MediaPlayer
     {
-        // Dragging the popup: anywhere on it except the buttons and the slider. Its window is moved directly (a Popup's own offsets
+        // Dragging the popup: anywhere on it except the buttons and the slider. Windows moves its window (a Popup's own offsets
         // keep it on the monitor of the track text), to any monitor; it takes that monitor's DPI and adjustments (see
         // RefreshSeekPopupMonitor). It goes back above the track text when it opens next.
         private volatile bool _seekPopupDragging;
 
-        // Guards _seekPopupMovedTo and _seekPopupDragging between the dragging thread and the closing of the popup.
+        // Guards _seekPopupMovedTo and _seekPopupDragging.
         private readonly object _seekPopupDragLock = new();
-
-        [DllImport("dwmapi.dll")]
-        private static extern int DwmFlush();
 
         private POINT _seekPopupDragStart;
 
@@ -67,6 +64,21 @@ namespace RetroBar.Controls
 
         private IntPtr SeekPopupHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
+            // Being dragged: where Windows is about to put it is where it is kept from now (see below), and once it is there its
+            // monitor is looked at.
+            if (msg == WM_MOVING && _seekPopupDragging)
+            {
+                RECT next = Marshal.PtrToStructure<RECT>(lParam);
+                lock (_seekPopupDragLock)
+                {
+                    _seekPopupMovedTo = new POINT { X = next.Left, Y = next.Top };
+                }
+            }
+            else if (msg == WM_MOVE && _seekPopupDragging)
+            {
+                SeekPopupWindowMoved();
+            }
+
             POINT? movedTo;
             lock (_seekPopupDragLock)
             {
@@ -236,7 +248,7 @@ namespace RetroBar.Controls
             }
 
             // Nothing about the popup changes for a click: it only starts to be dragged once the pointer has gone a few pixels with the
-            // button held down (mouse capture is left alone, which is what keeps the popup closing when a click lands elsewhere).
+            // button held down.
             GetCursorPos(out _seekPopupDragStart);
             _seekPopupDragWindow = new POINT { X = window.Left, Y = window.Top };
             _seekPopupDragging = false;
@@ -274,64 +286,57 @@ namespace RetroBar.Controls
                 ApplySeekPopupTopmost();
             }
 
-            // From here the window follows the pointer once for every refresh of the screen: a thread waits for each one and has this thread
-            // move the window (a timer here runs at the system timer's resolution, about 64 times a second, which showed on a 165 Hz screen).
-            // The window is only ever moved from this thread: moving it from another one froze the popup when it crossed to a monitor of
-            // another DPI, where this thread resizes it in the same moment.
             _seekPopupDragTimer.Stop();
-            // (The title's slide, the meter, the spectrum and the lyrics go on while it is dragged: the window is moved once per refresh of the screen
-            // from a thread of its own, and they did not hold it up. They were held still for the drag, as they are for the slide of a popup,
-            // see PopupSlide.ActiveWindowSlides.)
-            var thread = new System.Threading.Thread(PaceDrag) { IsBackground = true, Name = "SeekPopupDrag" };
-            thread.Start();
+            SystemMoveSeekPopup(source);
         }
 
-        private int _seekPopupDragMovePending;
+        [DllImport("user32.dll")]
+        private static extern bool ReleaseCapture();
 
-        private void PaceDrag()
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int message, IntPtr wParam, IntPtr lParam);
+
+        private const int WM_SYSCOMMAND = 0x0112;
+        private const int WM_MOVE = 0x0003;
+        private static readonly IntPtr SC_DRAGMOVE = new(0xF012);
+
+        // The player of the monitor the popup was carried over, which takes it over once the move in hand has ended.
+        private MediaPlayer _seekPopupHandOffTo;
+
+        // Windows moves the window itself, as it does any window by its title bar (what File Explorer has): it stays under the pointer.
+        // Moved by this program once for each refresh of the screen it trailed behind. Returns when the button is let go.
+        private void SystemMoveSeekPopup(HwndSource source)
         {
-            while (_seekPopupDragging && (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0)
+            _seekPopupHandOffTo = null;
+            // (What moves in the popup stands still while it is held: see DrawingHold.)
+            using (new DrawingHold(source.Handle, () => _seekPopupMovedTo is POINT at ? (at.X, at.Y) : null))
             {
-                if (DwmFlush() != 0)
-                {
-                    System.Threading.Thread.Sleep(4);
-                }
-
-                // One move waiting at a time: a busy thread gets the latest position when it comes to it, not a queue of old ones.
-                if (System.Threading.Interlocked.Exchange(ref _seekPopupDragMovePending, 1) == 0)
-                {
-                    Dispatcher.BeginInvoke(new Action(MoveSeekPopupToPointer), DispatcherPriority.Send);
-                }
+                ReleaseCapture();
+                SendMessage(source.Handle, WM_SYSCOMMAND, SC_DRAGMOVE, IntPtr.Zero);
             }
 
-            Dispatcher.BeginInvoke(new Action(() =>
-            {
-                MoveSeekPopupToPointer();
-                lock (_seekPopupDragLock)
-                {
-                    _seekPopupDragging = false;
-                }
-
-            }), DispatcherPriority.Send);
-        }
-
-        private void MoveSeekPopupToPointer()
-        {
-            _seekPopupDragMovePending = 0;
-            if (!_seekPopupDragging || !SeekPopup.IsOpen || PresentationSource.FromVisual(SeekPopupRoot) is not HwndSource source)
-            {
-                return;
-            }
-
-            GetCursorPos(out POINT now);
-            var target = new POINT { X = _seekPopupDragWindow.X + now.X - _seekPopupDragStart.X, Y = _seekPopupDragWindow.Y + now.Y - _seekPopupDragStart.Y };
             lock (_seekPopupDragLock)
             {
-                _seekPopupMovedTo = target;
+                _seekPopupDragging = false;
             }
 
-            SetWindowPos(source.Handle, IntPtr.Zero, target.X, target.Y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-            RefreshSeekPopupMonitor(source);
+            MediaPlayer other = _seekPopupHandOffTo;
+            _seekPopupHandOffTo = null;
+            if (other != null && SeekPopup.IsOpen && PresentationSource.FromVisual(SeekPopupRoot) is HwndSource still)
+            {
+                HandOffSeekPopup(other, still);
+            }
+        }
+
+        private const int WM_MOVING = 0x0216;
+
+        // Told by the popup's window each time it has been moved in a drag (see SeekPopupHook).
+        private void SeekPopupWindowMoved()
+        {
+            if (_seekPopupHandOffTo == null && PresentationSource.FromVisual(SeekPopupRoot) is HwndSource source)
+            {
+                RefreshSeekPopupMonitor(source);
+            }
         }
 
         // A popup's window is above every other window by default. Once it has been moved or set to be on top it is a window of its own
@@ -553,7 +558,9 @@ namespace RetroBar.Controls
             // that monitor's DPI), where scaling this one would blur it.
             if (_seekPopupDragging && ScreenDeviceName is string own && own != info.DeviceName && PlayerOn(info.DeviceName) is MediaPlayer other)
             {
-                HandOffSeekPopup(other, source);
+                // (The window's move is ended first: its popup closes in the hand-over.)
+                _seekPopupHandOffTo = other;
+                ReleaseCapture();
                 return;
             }
 
@@ -655,11 +662,17 @@ namespace RetroBar.Controls
                 ApplySeekPopupTopmost();
                 SetWindowPos(source.Handle, IntPtr.Zero, place.X, place.Y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 
-                _seekPopupDragStart = now;
-                _seekPopupDragWindow = place;
                 _seekPopupDragging = true;
-                new System.Threading.Thread(PaceDrag) { IsBackground = true, Name = "SeekPopupDrag" }.Start();
                 RefreshSeekPopupMonitor(source);
+                // The drag goes on with this window, if the button is still down.
+                if ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0)
+                {
+                    SystemMoveSeekPopup(source);
+                }
+                else
+                {
+                    _seekPopupDragging = false;
+                }
             };
             Dispatcher.BeginInvoke(finish, DispatcherPriority.Loaded);
         }

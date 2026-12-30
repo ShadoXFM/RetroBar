@@ -26,6 +26,16 @@ namespace RetroBar.Utilities
         /// <summary>The dedicated memory of the graphics card in use, in bytes.</summary>
         public static double? GpuMemoryBytes { get; private set; }
 
+        /// <summary>The dedicated memory the graphics card has, in bytes, and its temperature (see GpuSensors).</summary>
+        public static double? GpuMemoryTotalBytes => GpuSensors.TotalBytes;
+
+        /// <summary>The processor's load over the last five minutes.</summary>
+        public static UsageHistory Cpu { get; } = new();
+
+        /// <summary>The share of the graphics memory in use over the last five minutes.</summary>
+        public static UsageHistory GpuMemory { get; } = new();
+        public static double? GpuCelsius { get; private set; }
+
         /// <summary>How busy the busiest disk is (the time it was not idle), in percent.</summary>
         public static double? DiskPercent { get; private set; }
 
@@ -128,7 +138,8 @@ namespace RetroBar.Utilities
                 }
 
                 _gpuEngine = _gpuMemory = _diskIdle = _diskRead = _diskWrite = _driveIdle = _cpuLoad = null;
-                GpuPercent = GpuMemoryBytes = DiskPercent = CpuPercent = null;
+                GpuPercent = GpuMemoryBytes = DiskPercent = CpuPercent = GpuCelsius = null;
+                GpuSensors.Close();
             }
         }
 
@@ -193,6 +204,7 @@ namespace RetroBar.Utilities
                     }
 
                     CpuPercent = cpu;
+                    GpuCelsius = GpuSensors.ReadCelsius();
 
                     double read = 0, write = 0;
                     foreach ((_, double value) in _diskRead.Read())
@@ -206,7 +218,16 @@ namespace RetroBar.Utilities
                     }
 
                     GpuPercent = gpu;
+                    if (cpu.HasValue)
+                    {
+                        Cpu.Record(cpu.Value, now);
+                    }
+
                     GpuMemoryBytes = memory;
+                    if (memory.HasValue && GpuMemoryTotalBytes is double total && total > 0)
+                    {
+                        GpuMemory.Record(Math.Min(100, memory.Value * 100 / total), now);
+                    }
                     DiskPercent = disk;
                     DiskReadBytesPerSecond = read;
                     DiskWriteBytesPerSecond = write;
